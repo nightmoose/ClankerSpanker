@@ -13,7 +13,7 @@ export interface OutboxItem {
 const MAX_ITEMS = 40;
 const MAX_CONTENT = 48 * 1024;
 
-/** Newest-first markdown drafts under `<cwd>/.bot-outbox/`. */
+/** Newest-first drafts (`.md` and `.txt`) under `<cwd>/.bot-outbox/`. */
 export function listOutbox(cwd: string): OutboxItem[] {
   const dir = join(cwd, OUTBOX_DIR);
   if (!existsSync(dir)) return [];
@@ -26,7 +26,7 @@ export function listOutbox(cwd: string): OutboxItem[] {
   const rows: Array<OutboxItem & { mtime: number }> = [];
   for (const name of names) {
     if (name.startsWith(".")) continue;
-    if (!name.endsWith(".md")) continue;
+    if (!name.endsWith(".md") && !name.endsWith(".txt")) continue;
     const abs = join(dir, name);
     try {
       const st = statSync(abs);

@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { spawnSandboxed } from "../sandbox.js";
 import { createInterface } from "node:readline";
 import { EventEmitter } from "node:events";
-import { findAgyBinary } from "../platform.js";
+import { findAgyBinary, killProcessTree } from "../platform.js";
 import { agentPathEnv } from "../platform.js";
 import { isModelSentinel, wrapWithProfileSystemPrompt } from "../profiles.js";
 
@@ -177,10 +177,10 @@ export class AntigravityRunner extends EventEmitter {
   }
 
   stop(): void {
-    try {
-      this.proc?.kill("SIGTERM");
-    } catch {
-      /* ignore */
+    if (this.proc) {
+      void killProcessTree(this.proc).catch(() => {
+        /* ignore */
+      });
     }
   }
 

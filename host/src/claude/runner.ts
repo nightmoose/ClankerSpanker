@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import { findClaudeBinary } from "../sessions/reader.js";
-import { agentPathEnv } from "../platform.js";
+import { agentPathEnv, killProcessTree } from "../platform.js";
 import { isClaudeModelSentinel } from "../profiles.js";
 import { claudeMcpConfigArgs } from "../mcp.js";
 
@@ -247,10 +247,10 @@ export class ClaudeRunner extends EventEmitter {
   }
 
   stop(): void {
-    try {
-      this.proc?.kill("SIGTERM");
-    } catch {
-      /* ignore */
+    if (this.proc) {
+      void killProcessTree(this.proc).catch(() => {
+        /* ignore */
+      });
     }
     this.closeApprovalBroker();
   }

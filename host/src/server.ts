@@ -32,6 +32,7 @@ import { hostIsBusy, startUpdateController } from "./self-update.js";
 import { TerminalHub } from "./terminal/session.js";
 import { SessionManager } from "./acp/session-manager.js";
 import type { BotRuntime } from "./bot/index.js";
+import { BotScheduler } from "./bot/index.js";
 import { isGrokHelperCwd, listAgySessions, listClaudeSessions, listDiskSessions } from "./sessions/reader.js";
 import { preferredClientHost } from "./platform.js";
 import { normalizeBackend, publicProfiles, resolveProfile, splitProfileToolFields } from "./profiles.js";
@@ -1451,7 +1452,8 @@ async function handleHttp(
     return;
   }
 
-  // DELETE /bots/:id
+  // DELETE /bots/:id — cancels any in-flight run for this bot, then deletes
+  // the bot record. Does not 409: a stuck/looping bot must stay deletable.
   if (method === "DELETE" && botItemMatch && !botRunMatch && !botOutboxMatch) {
     if (!bots) {
       json(res, 503, { error: "Bot runtime not started" });
@@ -1459,9 +1461,19 @@ async function handleHttp(
     }
     try {
       const id = decodeURIComponent(botItemMatch[1] ?? "");
-      if (manager.hasActiveRun(id)) {
-        json(res, 409, { error: "Bot already has a running or awaiting_approval session" });
-        return;
+      const activeSessionIds = manager
+        .list()
+        .filter((s) => s.botId === id && (BotScheduler.isActiveStatus(s.status) || manager.isLive(s.id)))
+        .map((s) => s.id);
+      for (const sessionId of activeSessionIds) {
+        try {
+          await manager.cancel(sessionId);
+        } catch (err) {
+          console.warn(
+            `[bots] cancel failed for session=${sessionId} bot=${id}:`,
+            err instanceof Error ? err.message : err,
+          );
+        }
       }
       const ok = bots.store.delete(id);
       if (!ok) {

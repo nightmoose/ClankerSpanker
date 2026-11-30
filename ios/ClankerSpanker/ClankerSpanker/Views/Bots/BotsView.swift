@@ -253,6 +253,16 @@ struct BotsView: View {
                             .font(.subheadline.weight(.semibold))
                     }
                     Spacer(minLength: 0)
+                    // .swipeActions does not fire on a ScrollView/LazyVStack card, only List rows —
+                    // this button is the swipe-to-delete stand-in for the phone card layout.
+                    Button(role: .destructive) {
+                        deletionCandidate = bot
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(DispatchColors.danger)
+                    .accessibilityLabel("Delete bot")
                 }
             }
         }
@@ -290,6 +300,7 @@ struct BotsSidebar: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject var vm: BotsViewModel
     var onNewBot: (() -> Void)?
+    @State private var deletionCandidate: Bot?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -346,6 +357,11 @@ struct BotsSidebar: View {
                         ForEach(vm.bots, id: \.routeKey) { bot in
                             BotsSidebarRow(bot: bot, hostName: vm.hostLabel(for: bot, appState: appState))
                                 .tag(bot.routeKey)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button("Delete", role: .destructive) {
+                                        deletionCandidate = bot
+                                    }
+                                }
                         }
                     } header: {
                         Text("Hunters")
@@ -357,6 +373,25 @@ struct BotsSidebar: View {
         #if os(macOS)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
         #endif
+        .confirmationDialog(
+            deletionCandidate.map { "Delete “\($0.name)”?" } ?? "Delete bot?",
+            isPresented: Binding(
+                get: { deletionCandidate != nil },
+                set: { if !$0 { deletionCandidate = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: deletionCandidate
+        ) { bot in
+            Button("Delete bot", role: .destructive) {
+                Task {
+                    _ = await vm.delete(bot, appState: appState)
+                    deletionCandidate = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This removes the bot record. Sessions and outbox drafts are left in place.")
+        }
         .task { await vm.load(appState: appState) }
         .onReceive(NotificationCenter.default.publisher(for: .dispatchSocketEvent)) { note in
             guard let data = note.object as? Data,

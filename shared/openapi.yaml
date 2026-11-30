@@ -95,7 +95,7 @@ paths:
       summary: One bot.
       security: [{ bearerAuth: [] }]
     delete:
-      summary: Delete a bot record. Does not delete sessions or outbox files.
+      summary: Delete a bot record. Returns 409 if the bot has a running or awaiting_approval session. Does not delete sessions or outbox files.
       security: [{ bearerAuth: [] }]
   /bots/{id}/run:
     post:

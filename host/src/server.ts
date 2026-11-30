@@ -1459,6 +1459,10 @@ async function handleHttp(
     }
     try {
       const id = decodeURIComponent(botItemMatch[1] ?? "");
+      if (manager.hasActiveRun(id)) {
+        json(res, 409, { error: "Bot already has a running or awaiting_approval session" });
+        return;
+      }
       const ok = bots.store.delete(id);
       if (!ok) {
         json(res, 404, { error: "Bot not found" });

@@ -84,8 +84,8 @@ struct BotsView: View {
                     }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("This removes the bot record. Sessions and outbox drafts are left in place. Nothing was ever sent.")
+            } message: { bot in
+                Text(vm.deleteConfirmationMessage(for: bot, appState: appState, includeNothingSent: true))
             }
             .task { await vm.load(appState: appState) }
             .onReceive(NotificationCenter.default.publisher(for: .dispatchSocketEvent)) { note in
@@ -389,8 +389,8 @@ struct BotsSidebar: View {
                 }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("This removes the bot record. Sessions and outbox drafts are left in place.")
+        } message: { bot in
+            Text(vm.deleteConfirmationMessage(for: bot, appState: appState))
         }
         .task { await vm.load(appState: appState) }
         .onReceive(NotificationCenter.default.publisher(for: .dispatchSocketEvent)) { note in
@@ -511,7 +511,7 @@ struct BotsDetail: View {
                             }
                             Button("Cancel", role: .cancel) {}
                         } message: {
-                            Text("This removes the bot record. Sessions and outbox drafts are left in place.")
+                            Text(vm.deleteConfirmationMessage(for: bot, appState: appState))
                         }
                     }
                     .padding(compact ? 16 : 24)

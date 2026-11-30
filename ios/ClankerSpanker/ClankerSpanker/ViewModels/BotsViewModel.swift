@@ -251,6 +251,28 @@ final class BotsViewModel: ObservableObject {
         hostFor(bot: bot, hosts: appState.hosts)?.name
     }
 
+    /// Shared by the list row, sidebar swipe, and detail delete dialogs so
+    /// they agree on whether this bot currently has a run in flight.
+    func hasActiveRun(_ bot: Bot, appState: AppState) -> Bool {
+        if runningId == bot.routeKey { return true }
+        let activeStatuses: Set<SessionStatus> = [.queued, .running, .awaitingApproval]
+        return appState.sessions.contains { session in
+            guard activeStatuses.contains(session.status) else { return false }
+            if let lastSessionId = bot.lastSessionId, session.id == lastSessionId { return true }
+            return session.botId == bot.id
+        }
+    }
+
+    /// Delete confirmation body text — mentions stopping the run when one is
+    /// in flight, otherwise the usual "left in place" wording.
+    func deleteConfirmationMessage(for bot: Bot, appState: AppState, includeNothingSent: Bool = false) -> String {
+        if hasActiveRun(bot, appState: appState) {
+            return "The bot's current run will be stopped, then the bot record is removed. Sessions and outbox drafts are left in place."
+        }
+        let base = "This removes the bot record. Sessions and outbox drafts are left in place."
+        return includeNothingSent ? "\(base) Nothing was ever sent." : base
+    }
+
     /// This row's host first, then any other host that listed the same bot id.
     private func runTargets(for bot: Bot, appState: AppState) -> [HostEndpoint] {
         var seen = Set<UUID>()

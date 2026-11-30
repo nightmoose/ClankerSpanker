@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawnSandboxed } from "../sandbox.js";
 import { createInterface, type Interface } from "node:readline";
 import { EventEmitter } from "node:events";
-import { agentPathEnv } from "../platform.js";
+import { agentPathEnv, killProcessTree } from "../platform.js";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -337,22 +337,9 @@ export class AcpClient extends EventEmitter {
     } catch {
       /* ignore */
     }
-    this.proc.kill("SIGTERM");
-    // Force kill after grace period
-    await new Promise<void>((resolve) => {
-      const t = setTimeout(() => {
-        try {
-          this.proc?.kill("SIGKILL");
-        } catch {
-          /* ignore */
-        }
-        resolve();
-      }, 3000);
-      this.proc?.once("exit", () => {
-        clearTimeout(t);
-        resolve();
-      });
-    });
+    // SIGTERM the process tree, then SIGKILL anything still alive after the
+    // grace period — spawn() doesn't give this a new process group.
+    await killProcessTree(this.proc);
     this.proc = null;
     this.rl?.close();
     this.rl = null;

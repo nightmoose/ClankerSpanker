@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir, networkInterfaces, platform } from "node:os";
 import { join } from "node:path";
@@ -154,4 +155,84 @@ export function isTailscaleAddr(addr: string): boolean {
   if (!m) return false;
   const second = Number(m[1]);
   return second >= 64 && second <= 127;
+}
+
+/** One `pgrep -P` hop — same flag on macOS (BSD) and Linux (procps). */
+function pgrepChildren(ppids: number[]): Promise<number[]> {
+  return new Promise((resolve) => {
+    execFile("pgrep", ["-P", ppids.join(",")], (err, stdout) => {
+      if (err || !stdout) {
+        resolve([]);
+        return;
+      }
+      resolve(
+        stdout
+          .split("\n")
+          .map((s) => Number.parseInt(s.trim(), 10))
+          .filter((n) => Number.isInteger(n) && n > 0),
+      );
+    });
+  });
+}
+
+/** Every live descendant of `rootPid`, walked breadth-first via `pgrep -P`. Best-effort: [] if pgrep is unavailable. */
+async function descendantPids(rootPid: number): Promise<number[]> {
+  if (hostPlatform() !== "darwin" && hostPlatform() !== "linux") return [];
+  const result: number[] = [];
+  let frontier = [rootPid];
+  while (frontier.length > 0) {
+    const children = await pgrepChildren(frontier);
+    if (children.length === 0) break;
+    result.push(...children);
+    frontier = children;
+  }
+  return result;
+}
+
+/** Minimal shape killProcessTree needs — matches node's ChildProcess. */
+export interface KillableProcess {
+  pid?: number;
+  kill(signal: NodeJS.Signals): unknown;
+  once(event: "exit", listener: () => void): unknown;
+}
+
+/**
+ * Kill a spawned process and its full descendant tree: SIGTERM first, then
+ * SIGKILL once `proc` exits (or after `graceMs`, whichever comes first).
+ * `spawn()` doesn't put children in a new process group, so
+ * `process.kill(-pid)` would be unsafe — it could reach into the host's own
+ * group — so this walks `pgrep -P` to find descendants and signals them
+ * individually instead.
+ */
+export async function killProcessTree(proc: KillableProcess, graceMs = 3000): Promise<void> {
+  const pid = proc.pid;
+  if (!pid) return;
+  const descendants = await descendantPids(pid);
+  const pids = [pid, ...descendants];
+  const signalAll = (signal: NodeJS.Signals) => {
+    for (const p of pids) {
+      try {
+        process.kill(p, signal);
+      } catch {
+        /* already gone */
+      }
+    }
+  };
+  signalAll("SIGTERM");
+  const sigkillAll = async () => {
+    const stragglers = await descendantPids(pid);
+    for (const p of stragglers) {
+      if (!pids.includes(p)) pids.push(p);
+    }
+    signalAll("SIGKILL");
+  };
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      void sigkillAll().then(resolve);
+    }, graceMs);
+    proc.once("exit", () => {
+      clearTimeout(timer);
+      void sigkillAll().then(resolve);
+    });
+  });
 }

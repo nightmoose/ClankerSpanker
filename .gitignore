@@ -76,3 +76,4 @@ __pycache__/
 
 # Local signing (Apple team ID); see ios/ClankerSpanker/Config/Local.xcconfig.sample
 ios/ClankerSpanker/Config/Local.xcconfig
+.aider*

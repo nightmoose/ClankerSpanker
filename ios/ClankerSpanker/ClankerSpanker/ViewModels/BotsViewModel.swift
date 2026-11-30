@@ -223,6 +223,30 @@ final class BotsViewModel: ObservableObject {
         return nil
     }
 
+    /// Removes the bot record on its host. Returns true on success.
+    @discardableResult
+    func delete(_ bot: Bot, appState: AppState) async -> Bool {
+        guard let host = hostFor(bot: bot, appState: appState) else {
+            errorMessage = "No host selected"
+            return false
+        }
+        do {
+            try await appState.api.deleteBot(id: bot.id, host: host)
+            bots.removeAll { $0.routeKey == bot.routeKey }
+            outbox[bot.routeKey] = nil
+            draftJob[bot.routeKey] = nil
+            runNote[bot.routeKey] = nil
+            if selectedBotId == bot.routeKey {
+                selectedBotId = bots.first?.routeKey
+            }
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     func hostLabel(for bot: Bot, appState: AppState) -> String? {
         hostFor(bot: bot, hosts: appState.hosts)?.name
     }

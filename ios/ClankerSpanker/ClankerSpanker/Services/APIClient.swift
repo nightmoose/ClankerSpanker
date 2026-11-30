@@ -811,6 +811,15 @@ actor APIClient {
         try await get("/bots/\(id)/outbox", host: host)
     }
 
+    func deleteBot(id: String, host: HostEndpoint) async throws {
+        _ = try await request(
+            method: "DELETE",
+            path: "/bots/\(id)",
+            body: EmptyBody(),
+            host: host
+        ) as EmptyResponse
+    }
+
     // MARK: - APNs
 
     struct PushRegisterBody: Codable, Sendable {

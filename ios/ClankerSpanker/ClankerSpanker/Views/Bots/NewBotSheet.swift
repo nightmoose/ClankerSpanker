@@ -15,6 +15,7 @@ struct NewBotSheet: View {
     @State private var projects: [ProjectInfo] = []
     @State private var isSaving = false
     @State private var formError: String?
+    var initialTemplate: BotTemplate? = nil
 
     private var profiles: [BoundProfile] {
         appState.visibleBoundProfiles
@@ -36,6 +37,20 @@ struct NewBotSheet: View {
                     Section {
                         Text(formError)
                             .foregroundStyle(DispatchColors.danger)
+                    }
+                }
+                Section("Starter templates") {
+                    ForEach(BotTemplate.all) { template in
+                        Button(action: {
+                            name = template.name
+                            job = template.job
+                            interval = template.interval
+                            enabled = false
+                        }) {
+                            Text(template.name)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isSaving)
                     }
                 }
                 Section("Bot") {
@@ -109,7 +124,15 @@ struct NewBotSheet: View {
                 }
             }
         }
-        .task { await loadProjects() }
+        .task {
+            await loadProjects()
+            if let initialTemplate = initialTemplate {
+                name = initialTemplate.name
+                job = initialTemplate.job
+                interval = initialTemplate.interval
+                enabled = false
+            }
+        }
         #else
         macBody
         #endif

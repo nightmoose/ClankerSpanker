@@ -8,6 +8,8 @@ struct BotsView: View {
     @State private var pendingRoute: SessionRoute?
     @State private var showNewBot = false
     @State private var detailBot: BotNav?
+    @State private var deletionCandidate: Bot?
+    @State private var newBotTemplate: BotTemplate?
 
     private struct BotNav: Hashable, Identifiable {
         var id: String
@@ -47,7 +49,7 @@ struct BotsView: View {
             .navigationDestination(item: $detailBot) { nav in
                 ZStack {
                     DispatchBackground()
-                    BotsDetail(vm: vm, onOpenSession: { openSession($0) }, pinnedBotId: nav.id, compact: true)
+                    BotsDetail(vm: vm, onOpenSession: { openSession($0) }, onDeleted: { detailBot = nil }, pinnedBotId: nav.id, compact: true)
                 }
                 .navigationTitle(vm.bots.first(where: { $0.routeKey == nav.id })?.name ?? "Bot")
                 #if os(iOS)
@@ -56,8 +58,34 @@ struct BotsView: View {
                 #endif
             }
             .sheet(isPresented: $showNewBot) {
-                NewBotSheet(vm: vm)
+                NewBotSheet(vm: vm, initialTemplate: newBotTemplate)
                     .environmentObject(appState)
+            }
+            .onChange(of: showNewBot) { _, newValue in
+                if !newValue {
+                    newBotTemplate = nil
+                }
+            }
+            .confirmationDialog(
+                deletionCandidate.map { "Delete “\($0.name)”?" } ?? "Delete bot?",
+                isPresented: Binding(
+                    get: { deletionCandidate != nil },
+                    set: { if !$0 { deletionCandidate = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: deletionCandidate
+            ) { bot in
+                Button("Delete bot", role: .destructive) {
+                    Task {
+                        if await vm.delete(bot, appState: appState) {
+                            if detailBot?.id == bot.routeKey { detailBot = nil }
+                        }
+                        deletionCandidate = nil
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("This removes the bot record. Sessions and outbox drafts are left in place. Nothing was ever sent.")
             }
             .task { await vm.load(appState: appState) }
             .onReceive(NotificationCenter.default.publisher(for: .dispatchSocketEvent)) { note in
@@ -120,12 +148,22 @@ struct BotsView: View {
                     .foregroundStyle(.secondary)
                 Text("No bots yet")
                     .font(.title3.weight(.semibold))
-                Text("Create a hunter, give it a standing job, and run it from here. Drafts land in the outbox — nothing is sent.")
+                Text("Hunters run a standing job on a schedule on the selected host. Drafts go to the outbox. Nothing is ever sent.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
+                ForEach(BotTemplate.all) { template in
+                    Button {
+                        newBotTemplate = template
+                        showNewBot = true
+                    } label: {
+                        Text(template.name)
+                    }
+                    .buttonStyle(.bordered)
+                }
                 Button {
+                    newBotTemplate = nil
                     showNewBot = true
                 } label: {
                     Label("New bot", systemImage: "plus.circle.fill")
@@ -215,7 +253,22 @@ struct BotsView: View {
                             .font(.subheadline.weight(.semibold))
                     }
                     Spacer(minLength: 0)
+                    // .swipeActions does not fire on a ScrollView/LazyVStack card, only List rows —
+                    // this button is the swipe-to-delete stand-in for the phone card layout.
+                    Button(role: .destructive) {
+                        deletionCandidate = bot
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(DispatchColors.danger)
+                    .accessibilityLabel("Delete bot")
                 }
+            }
+        }
+        .contextMenu {
+            Button("Delete", role: .destructive) {
+                deletionCandidate = bot
             }
         }
     }
@@ -247,6 +300,7 @@ struct BotsSidebar: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject var vm: BotsViewModel
     var onNewBot: (() -> Void)?
+    @State private var deletionCandidate: Bot?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -303,6 +357,11 @@ struct BotsSidebar: View {
                         ForEach(vm.bots, id: \.routeKey) { bot in
                             BotsSidebarRow(bot: bot, hostName: vm.hostLabel(for: bot, appState: appState))
                                 .tag(bot.routeKey)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button("Delete", role: .destructive) {
+                                        deletionCandidate = bot
+                                    }
+                                }
                         }
                     } header: {
                         Text("Hunters")
@@ -314,6 +373,25 @@ struct BotsSidebar: View {
         #if os(macOS)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
         #endif
+        .confirmationDialog(
+            deletionCandidate.map { "Delete “\($0.name)”?" } ?? "Delete bot?",
+            isPresented: Binding(
+                get: { deletionCandidate != nil },
+                set: { if !$0 { deletionCandidate = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: deletionCandidate
+        ) { bot in
+            Button("Delete bot", role: .destructive) {
+                Task {
+                    _ = await vm.delete(bot, appState: appState)
+                    deletionCandidate = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This removes the bot record. Sessions and outbox drafts are left in place.")
+        }
         .task { await vm.load(appState: appState) }
         .onReceive(NotificationCenter.default.publisher(for: .dispatchSocketEvent)) { note in
             guard let data = note.object as? Data,
@@ -388,9 +466,11 @@ struct BotsDetail: View {
     @ObservedObject var vm: BotsViewModel
     var onOpenSession: ((String) -> Void)?
     var onNewBot: (() -> Void)?
+    var onDeleted: (() -> Void)? = nil
     /// When set (phone push), show this bot instead of the sidebar selection.
     var pinnedBotId: String? = nil
     var compact: Bool = false
+    @State private var confirmDelete = false
 
     private var displayedBot: Bot? {
         if let pinnedBotId {
@@ -414,6 +494,25 @@ struct BotsDetail: View {
                         jobEditor(bot)
                         runControls(bot)
                         outboxSection(bot)
+                        Button("Delete bot", role: .destructive) {
+                            confirmDelete = true
+                        }
+                        .confirmationDialog(
+                            "Delete “\(bot.name)”?",
+                            isPresented: $confirmDelete,
+                            titleVisibility: .visible
+                        ) {
+                            Button("Delete bot", role: .destructive) {
+                                Task {
+                                    if await vm.delete(bot, appState: appState) {
+                                        onDeleted?()
+                                    }
+                                }
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("This removes the bot record. Sessions and outbox drafts are left in place.")
+                        }
                     }
                     .padding(compact ? 16 : 24)
                     .frame(maxWidth: compact ? .infinity : 760, alignment: .leading)

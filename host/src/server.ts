@@ -1451,6 +1451,30 @@ async function handleHttp(
     return;
   }
 
+  // DELETE /bots/:id
+  if (method === "DELETE" && botItemMatch && !botRunMatch && !botOutboxMatch) {
+    if (!bots) {
+      json(res, 503, { error: "Bot runtime not started" });
+      return;
+    }
+    try {
+      const id = decodeURIComponent(botItemMatch[1] ?? "");
+      if (manager.hasActiveRun(id)) {
+        json(res, 409, { error: "Bot already has a running or awaiting_approval session" });
+        return;
+      }
+      const ok = bots.store.delete(id);
+      if (!ok) {
+        json(res, 404, { error: "Bot not found" });
+        return;
+      }
+      json(res, 200, { ok: true });
+    } catch (err) {
+      json(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
   // GET /sessions
   // Default: only non-archived in `sessions`. Archived live in `archivedSessions`.
   // Pass ?includeArchived=1 to put everything in `sessions` (legacy / debugging).

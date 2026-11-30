@@ -174,6 +174,18 @@ struct SettingsView: View {
                     }
                     .listRowBackground(DispatchColors.card)
 
+                    Section("Bots") {
+                        Button {
+                            appState.selectedTab = .bots
+                        } label: {
+                            Label("Open bots", systemImage: "scope")
+                        }
+                        Text("Advanced, mostly-unused surface for scheduled hunter bots. Most people never need this.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .listRowBackground(DispatchColors.card)
+
                     Section("Connection") {
                         HStack {
                             Text("WebSocket")

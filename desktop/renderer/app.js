@@ -3916,6 +3916,13 @@ function renderDesktopSettings() {
           <button type="button" class="primary" id="ds-save">Save desktop settings</button>
         </div>
       </div>
+      <div class="card">
+        <h3>Advanced</h3>
+        <p class="hint">Bots is a mostly-unused surface for scheduled hunter bots. Most people never need this.</p>
+        <div class="inline-actions">
+          <button type="button" class="ghost" id="ds-open-bots">Open bots</button>
+        </div>
+      </div>
       <p class="hint">Desktop prefs live in Electron userData. Host gateway config is <code>~/.grok-dispatch/config.json</code> (edit under Host).</p>
     </div>`;
 
@@ -3978,6 +3985,8 @@ function renderDesktopSettings() {
     renderActiveHostChip();
     renderDesktopSettings();
   });
+
+  $("#ds-open-bots")?.addEventListener("click", () => setNav("bots"));
 
   $("#ds-browse-host")?.addEventListener("click", async () => {
     const dir = await window.clanker.pickDirectory();

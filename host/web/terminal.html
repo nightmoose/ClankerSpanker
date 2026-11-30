@@ -16,9 +16,20 @@
     #status { margin-left: auto; }
     #status.ok { color: #3dd68c; }
     #status.bad { color: #ff6b6b; }
-    #term { height: calc(100% - 40px); padding: 8px; }
+    #term { height: calc(100% - 40px - 40px); padding: 8px; }
     .xterm { height: 100%; }
     .xterm-viewport { overflow-y: auto !important; }
+    #quickbar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 10px; border-top: 1px solid #2a2a36;
+      height: 40px; box-sizing: border-box;
+    }
+    #quickbar button {
+      font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #e8e8ee; background: #1c1c26; border: 1px solid #2a2a36;
+      border-radius: 6px; padding: 6px 10px; cursor: pointer;
+    }
+    #quickbar button:hover { background: #26263a; }
   </style>
 </head>
 <body>
@@ -28,6 +39,12 @@
     <span id="status">connecting…</span>
   </div>
   <div id="term"></div>
+  <div id="quickbar">
+    <button type="button" data-cmd="tmutil status; tmutil latestbackup">TM</button>
+    <button type="button" data-cmd="brew services info ollama; ollama ps">Ollama</button>
+    <button type="button" data-cmd="brew services list">Brew</button>
+    <button type="button" data-cmd="df -h">Disk</button>
+  </div>
   <script src="./vendor/xterm.min.js"></script>
   <script>
     (function () {
@@ -178,6 +195,12 @@
 
       window.addEventListener("resize", function () {
         if (fitted) fitAndResize();
+      });
+
+      document.querySelectorAll("#quickbar button[data-cmd]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          window.sendClankerKey(btn.getAttribute("data-cmd") + "\n");
+        });
       });
 
       const auto = new URLSearchParams((location.hash || "").replace(/^#/, ""));

@@ -8,6 +8,7 @@ struct BotsView: View {
     @State private var pendingRoute: SessionRoute?
     @State private var showNewBot = false
     @State private var detailBot: BotNav?
+    @State private var deletionCandidate: Bot?
 
     private struct BotNav: Hashable, Identifiable {
         var id: String
@@ -47,7 +48,7 @@ struct BotsView: View {
             .navigationDestination(item: $detailBot) { nav in
                 ZStack {
                     DispatchBackground()
-                    BotsDetail(vm: vm, onOpenSession: { openSession($0) }, pinnedBotId: nav.id, compact: true)
+                    BotsDetail(vm: vm, onOpenSession: { openSession($0) }, onDeleted: { detailBot = nil }, pinnedBotId: nav.id, compact: true)
                 }
                 .navigationTitle(vm.bots.first(where: { $0.routeKey == nav.id })?.name ?? "Bot")
                 #if os(iOS)
@@ -58,6 +59,27 @@ struct BotsView: View {
             .sheet(isPresented: $showNewBot) {
                 NewBotSheet(vm: vm)
                     .environmentObject(appState)
+            }
+            .confirmationDialog(
+                deletionCandidate.map { "Delete “\($0.name)”?" } ?? "Delete bot?",
+                isPresented: Binding(
+                    get: { deletionCandidate != nil },
+                    set: { if !$0 { deletionCandidate = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: deletionCandidate
+            ) { bot in
+                Button("Delete bot", role: .destructive) {
+                    Task {
+                        if await vm.delete(bot, appState: appState) {
+                            if detailBot?.id == bot.routeKey { detailBot = nil }
+                        }
+                        deletionCandidate = nil
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("This removes the bot record. Sessions and outbox drafts are left in place. Nothing was ever sent.")
             }
             .task { await vm.load(appState: appState) }
             .onReceive(NotificationCenter.default.publisher(for: .dispatchSocketEvent)) { note in
@@ -216,6 +238,11 @@ struct BotsView: View {
                     }
                     Spacer(minLength: 0)
                 }
+            }
+        }
+        .contextMenu {
+            Button("Delete", role: .destructive) {
+                deletionCandidate = bot
             }
         }
     }
@@ -388,9 +415,11 @@ struct BotsDetail: View {
     @ObservedObject var vm: BotsViewModel
     var onOpenSession: ((String) -> Void)?
     var onNewBot: (() -> Void)?
+    var onDeleted: (() -> Void)? = nil
     /// When set (phone push), show this bot instead of the sidebar selection.
     var pinnedBotId: String? = nil
     var compact: Bool = false
+    @State private var confirmDelete = false
 
     private var displayedBot: Bot? {
         if let pinnedBotId {
@@ -414,6 +443,25 @@ struct BotsDetail: View {
                         jobEditor(bot)
                         runControls(bot)
                         outboxSection(bot)
+                        Button("Delete bot", role: .destructive) {
+                            confirmDelete = true
+                        }
+                        .confirmationDialog(
+                            "Delete “\(bot.name)”?",
+                            isPresented: $confirmDelete,
+                            titleVisibility: .visible
+                        ) {
+                            Button("Delete bot", role: .destructive) {
+                                Task {
+                                    if await vm.delete(bot, appState: appState) {
+                                        onDeleted?()
+                                    }
+                                }
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("This removes the bot record. Sessions and outbox drafts are left in place.")
+                        }
                     }
                     .padding(compact ? 16 : 24)
                     .frame(maxWidth: compact ? .infinity : 760, alignment: .leading)

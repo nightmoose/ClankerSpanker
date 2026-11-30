@@ -9,6 +9,7 @@ struct BotsView: View {
     @State private var showNewBot = false
     @State private var detailBot: BotNav?
     @State private var deletionCandidate: Bot?
+    @State private var newBotTemplate: BotTemplate?
 
     private struct BotNav: Hashable, Identifiable {
         var id: String
@@ -57,8 +58,13 @@ struct BotsView: View {
                 #endif
             }
             .sheet(isPresented: $showNewBot) {
-                NewBotSheet(vm: vm)
+                NewBotSheet(vm: vm, initialTemplate: newBotTemplate)
                     .environmentObject(appState)
+            }
+            .onChange(of: showNewBot) { _, newValue in
+                if !newValue {
+                    newBotTemplate = nil
+                }
             }
             .confirmationDialog(
                 deletionCandidate.map { "Delete “\($0.name)”?" } ?? "Delete bot?",
@@ -142,12 +148,22 @@ struct BotsView: View {
                     .foregroundStyle(.secondary)
                 Text("No bots yet")
                     .font(.title3.weight(.semibold))
-                Text("Create a hunter, give it a standing job, and run it from here. Drafts land in the outbox — nothing is sent.")
+                Text("Hunters run a standing job on a schedule on the selected host. Drafts go to the outbox. Nothing is ever sent.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
+                ForEach(BotTemplate.all) { template in
+                    Button {
+                        newBotTemplate = template
+                        showNewBot = true
+                    } label: {
+                        Text(template.name)
+                    }
+                    .buttonStyle(.bordered)
+                }
                 Button {
+                    newBotTemplate = nil
                     showNewBot = true
                 } label: {
                     Label("New bot", systemImage: "plus.circle.fill")

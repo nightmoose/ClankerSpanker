@@ -48,6 +48,10 @@ struct TerminalView: View {
                 keyCap("↓") { session.sendKey("\u{1b}[B") }
                 keyCap("←") { session.sendKey("\u{1b}[D") }
                 keyCap("→") { session.sendKey("\u{1b}[C") }
+                keyCap("TM") { session.sendKey("tmutil status; tmutil latestbackup\n") }
+                keyCap("Ollama") { session.sendKey("brew services info ollama; ollama ps\n") }
+                keyCap("Brew") { session.sendKey("brew services list\n") }
+                keyCap("Disk") { session.sendKey("df -h\n") }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)

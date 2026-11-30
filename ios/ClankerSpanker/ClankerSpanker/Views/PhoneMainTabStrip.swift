@@ -1,7 +1,8 @@
 import SwiftUI
 
 #if os(iOS)
-/// App-wide top navigation: Sessions / Projects / Tasks / Bots / Dispatch / Settings.
+/// App-wide top navigation: Sessions / Projects / Tasks / Term / Dispatch / Settings.
+/// Bots is demoted to Settings → "Open bots" (advanced, unused by default).
 /// Sits above every phone page (including session detail) so the home-indicator
 /// zone stays free for content and the message field.
 struct PhoneMainTabStrip: View {
@@ -17,7 +18,6 @@ struct PhoneMainTabStrip: View {
             )
             tabButton(tab: .projects, title: "Projects", systemImage: "folder.fill")
             tabButton(tab: .tasks, title: "Tasks", systemImage: "checklist")
-            tabButton(tab: .bots, title: "Bots", systemImage: "scope")
             tabButton(tab: .terminal, title: "Term", systemImage: "terminal.fill")
             tabButton(tab: .compose, title: "Dispatch", systemImage: "paperplane.fill")
             tabButton(tab: .settings, title: "Settings", systemImage: "gearshape.fill")

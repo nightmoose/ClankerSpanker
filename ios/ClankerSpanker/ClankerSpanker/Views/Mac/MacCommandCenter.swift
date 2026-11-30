@@ -461,14 +461,16 @@ struct MacCommandCenter: View {
             }
         }
         ToolbarItem(placement: .principal) {
+            // Bots stays reachable via the hidden ⌘2 shortcut below; it is an
+            // advanced, mostly-unused surface so it is left off this picker.
             Picker("Section", selection: $rootTab) {
-                ForEach(MacRootTab.allCases) { tab in
+                ForEach(MacRootTab.allCases.filter { $0 != .bots }) { tab in
                     Text(tab.label).tag(tab)
                 }
             }
             .pickerStyle(.segmented)
             .frame(minWidth: 180)
-            .help("Sessions or Bots — same ClankerSpanker window")
+            .help("Sessions — same ClankerSpanker window")
         }
         ToolbarItemGroup(placement: .primaryAction) {
             if rootTab == .bots {

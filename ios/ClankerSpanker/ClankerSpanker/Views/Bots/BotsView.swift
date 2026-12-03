@@ -220,19 +220,27 @@ struct BotsView: View {
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
                             }
-                            if let last = bot.lastRunDate {
-                                Text(last.formatted(.relative(presentation: .named)))
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
-                            } else {
-                                Text("Never run")
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
-                            }
+                        }
+                        HStack(spacing: 12) {
+                            Text("Last \(BotSchedule.lastRunLabel(bot.lastRunDate))")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Text("Next \(BotSchedule.nextRunLabel(enabled: bot.enabled, interval: bot.interval, lastRunAt: bot.lastRunDate))")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                     }
                 }
                 .buttonStyle(.plain)
+
+                Toggle("Enabled", isOn: vm.enabledBinding(for: bot, appState: appState))
+                    .toggleStyle(.switch)
+                    .font(.subheadline)
+                    .accessibilityHint("When off, the host only runs this job if you tap Run now.")
 
                 HStack(spacing: 10) {
                     Button {
@@ -430,7 +438,7 @@ private struct BotsSidebarRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
             HStack(spacing: 10) {
-                Text("Every \(bot.interval)")
+                Text(BotSchedule.label(bot.interval))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                 if let hostName {
@@ -438,15 +446,18 @@ private struct BotsSidebarRow: View {
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
-                if let last = bot.lastRunDate {
-                    Text(last.formatted(.relative(presentation: .named)))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                } else {
-                    Text("Never run")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
+            }
+            HStack(spacing: 12) {
+                Text("Last \(BotSchedule.lastRunLabel(bot.lastRunDate))")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text("Next \(BotSchedule.nextRunLabel(enabled: bot.enabled, interval: bot.interval, lastRunAt: bot.lastRunDate))")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
         .padding(.vertical, 4)
@@ -654,11 +665,12 @@ struct BotsDetail: View {
                 }
                 .disabled(vm.savingId == bot.routeKey)
                 Spacer()
-                if let last = bot.lastRunDate {
-                    Text("Last run \(last.formatted(.relative(presentation: .named)))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Last \(BotSchedule.lastRunLabel(bot.lastRunDate))")
+                    Text("Next \(BotSchedule.nextRunLabel(enabled: bot.enabled, interval: bot.interval, lastRunAt: bot.lastRunDate))")
                 }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
     }

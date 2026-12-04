@@ -46,7 +46,7 @@ enum LocalHostConfigFile {
         guard let data = try? Data(contentsOf: configURL),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let port = obj["bindPort"] as? Int
-        else { return 8787 }
+        else { return 6996 }
         return port
     }
 
@@ -64,7 +64,7 @@ enum LocalHostConfigFile {
             root = [
                 "hostToken": randomToken(),
                 "bindHost": "auto", // RFC-028: loopback + Tailscale
-                "bindPort": 8787,
+                "bindPort": 6996,
                 "projects": [] as [[String: String]],
                 "allowCustomPaths": true,
                 "notifyDesktop": true,
@@ -418,11 +418,11 @@ final class LocalHostController: ObservableObject {
 
     private init() {}
 
-    var localBaseURL: String { "http://127.0.0.1:8787" }
+    var localBaseURL: String { "http://127.0.0.1:6996" }
 
     func savePackagePath(_ path: String) { hostPackagePath = path }
     func readHostToken() -> String? { nil }
-    func readBindPort() -> Int { 8787 }
+    func readBindPort() -> Int { 6996 }
     func refreshStatus() async {}
     func start() async { lastError = "Host process control is macOS-only" }
     func stop() {}

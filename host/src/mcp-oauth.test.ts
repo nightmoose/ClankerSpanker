@@ -83,7 +83,7 @@ describe("pkce + discovery helpers", () => {
   });
 
   it("redirect URI is loopback on the host bind port", () => {
-    expect(mcpOAuthRedirectUri(8787)).toBe("http://127.0.0.1:8787/mcp/oauth/callback");
+    expect(mcpOAuthRedirectUri(6996)).toBe("http://127.0.0.1:6996/mcp/oauth/callback");
   });
 });
 
@@ -143,7 +143,7 @@ describe("start + exchange + logout", () => {
       profileId: "nightmoose",
       serverName: "gmail",
       mcpUrl: "https://mcp.example.com/mcp",
-      redirectUri: "http://127.0.0.1:8787/mcp/oauth/callback",
+      redirectUri: "http://127.0.0.1:6996/mcp/oauth/callback",
       deps: { fetch: fetchImpl, now: () => 1_700_000_000_000 },
     });
     const auth = new URL(started.authorizeUrl);
@@ -195,7 +195,7 @@ describe("start + exchange + logout", () => {
         profileId: "nightmoose",
         serverName: "gmail",
         mcpUrl: "https://mcp.example.com/mcp",
-        redirectUri: "http://127.0.0.1:8787/mcp/oauth/callback",
+        redirectUri: "http://127.0.0.1:6996/mcp/oauth/callback",
         deps: { fetch: fetchImpl },
       }),
     ).rejects.toThrow(/oauthClientId/);

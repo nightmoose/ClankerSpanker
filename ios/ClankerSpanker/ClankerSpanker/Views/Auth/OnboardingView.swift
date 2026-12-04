@@ -288,7 +288,7 @@ struct OnboardingView: View {
                 continue
             }
         }
-        errorMessage = "The host only shares its token with apps on the same machine. On the Mac, open http://localhost:8787/setup and scan the QR code with this iPhone's camera."
+        errorMessage = "The host only shares its token with apps on the same machine. On the Mac, open http://localhost:6996/setup and scan the QR code with this iPhone's camera."
     }
 
     private func saveAndTest() async {

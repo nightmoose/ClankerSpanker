@@ -64,14 +64,14 @@ describe("tailscale-serve helpers", () => {
   it("validates serveBindPort", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      expect(normalizeServeBindPort(undefined, 8787)).toBeUndefined();
-      expect(normalizeServeBindPort(8788, 8787)).toBe(8788);
-      expect(normalizeServeBindPort("8788", 8787)).toBe(8788);
-      expect(normalizeServeBindPort(8787, 8787)).toBeUndefined();
-      expect(normalizeServeBindPort(0, 8787)).toBeUndefined();
-      expect(normalizeServeBindPort(70000, 8787)).toBeUndefined();
-      expect(normalizeServeBindPort(87.5, 8787)).toBeUndefined();
-      expect(normalizeServeBindPort("abc", 8787)).toBeUndefined();
+      expect(normalizeServeBindPort(undefined, 6996)).toBeUndefined();
+      expect(normalizeServeBindPort(8788, 6996)).toBe(8788);
+      expect(normalizeServeBindPort("8788", 6996)).toBe(8788);
+      expect(normalizeServeBindPort(6996, 6996)).toBeUndefined();
+      expect(normalizeServeBindPort(0, 6996)).toBeUndefined();
+      expect(normalizeServeBindPort(70000, 6996)).toBeUndefined();
+      expect(normalizeServeBindPort(87.5, 6996)).toBeUndefined();
+      expect(normalizeServeBindPort("abc", 6996)).toBeUndefined();
     } finally {
       warn.mockRestore();
     }
@@ -89,10 +89,10 @@ describe("tailscale-serve helpers", () => {
   it("does not treat a serve caller as a trusted local page", () => {
     const base = { socket: { remoteAddress: "127.0.0.1" } };
     const names = new Set(["127.0.0.1"]);
-    expect(isTrustedLocalPageRequest({ ...base, headers: { host: "127.0.0.1:8787" } }, names)).toBe(true);
+    expect(isTrustedLocalPageRequest({ ...base, headers: { host: "127.0.0.1:6996" } }, names)).toBe(true);
     expect(
       isTrustedLocalPageRequest(
-        { ...base, headers: { host: "127.0.0.1:8787", "tailscale-user-login": "alice@example.com" } },
+        { ...base, headers: { host: "127.0.0.1:6996", "tailscale-user-login": "alice@example.com" } },
         names,
       ),
     ).toBe(false);
@@ -104,7 +104,7 @@ describe("serveBindPort in config.json", () => {
     const dir = mkdtempSync(join(tmpdir(), "cs-serve-cfg-"));
     try {
       const path = join(dir, "config.json");
-      const base = { hostToken: TOKEN, bindPort: 8787, dataDir: join(dir, "data"), grokBinary: "/bin/echo" };
+      const base = { hostToken: TOKEN, bindPort: 6996, dataDir: join(dir, "data"), grokBinary: "/bin/echo" };
       writeFileSync(path, JSON.stringify({ ...base, serveBindPort: 8788 }));
       expect(loadConfig(path).serveBindPort).toBe(8788);
       writeFileSync(path, JSON.stringify(base));

@@ -13,7 +13,7 @@ import {
 } from "./admin-console.js";
 import { creditBadge } from "./credit-badge.js";
 
-const LOOPBACK = "http://127.0.0.1:8787";
+const LOOPBACK = "http://127.0.0.1:6996";
 const TAILNET = "https://desk.tailnet.ts.net";
 
 function model(overrides = {}) {
@@ -66,7 +66,7 @@ describe("admin console reads", () => {
     expect(paths).toContain("/profiles?admin=1&usage=1");
     expect(urlsStayOnGateway(LOOPBACK, paths)).toBe(true);
     const urls = resolveGatewayUrls(LOOPBACK, paths);
-    for (const href of urls) expect(new URL(href).origin).toBe("http://127.0.0.1:8787");
+    for (const href of urls) expect(new URL(href).origin).toBe("http://127.0.0.1:6996");
     expect(urls.join(" ")).not.toContain("tailnet.ts.net");
     expect(urlsStayOnGateway(TAILNET, pairPaths())).toBe(true);
     expect(resolveGatewayUrls(TAILNET, pairPaths()).every((href) => href.startsWith(TAILNET))).toBe(true);

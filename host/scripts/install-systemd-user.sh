@@ -36,7 +36,7 @@ Restart=on-failure
 RestartSec=3
 Environment=HOME=$HOME_DIR
 Environment=PATH=$HOME_DIR/.grok/bin:$HOME_DIR/.local/bin:/usr/local/bin:/usr/bin:/bin
-# Optional: set GROK_DISPATCH_LAN_URL=http://your-tailscale-or-lan-host:8787 for setup page links
+# Optional: set GROK_DISPATCH_LAN_URL=http://your-tailscale-or-lan-host:6996 for setup page links
 
 [Install]
 WantedBy=default.target
@@ -49,4 +49,4 @@ echo "Installed and started clankerspanker-host.service (systemd --user)"
 echo "Status:  systemctl --user status clankerspanker-host"
 echo "Logs:    journalctl --user -u clankerspanker-host -f"
 echo "Config:  $HOME_DIR/.grok-dispatch/config.json"
-echo "Browser: http://127.0.0.1:8787/app/  (or your LAN/Tailscale IP)"
+echo "Browser: http://127.0.0.1:6996/app/  (or your LAN/Tailscale IP)"

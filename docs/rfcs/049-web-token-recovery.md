@@ -29,6 +29,6 @@ The desktop shell reports the failure in words instead of a bare "Unauthorized"
 
 ## Testing
 
-Manual: rotate the token, reload `http://127.0.0.1:8787/app/`, confirm the page
+Manual: rotate the token, reload `http://127.0.0.1:6996/app/`, confirm the page
 comes back without pasting the new token. There is no vitest for the browser
 file yet.

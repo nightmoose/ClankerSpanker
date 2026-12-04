@@ -33,7 +33,7 @@ function memoryStorage(init = {}) {
 const hostA = {
   hostId: "host-a",
   label: "Laptop",
-  baseURL: "http://127.0.0.1:8787",
+  baseURL: "http://127.0.0.1:6996",
   token: "token-a",
 };
 const hostB = {
@@ -66,10 +66,10 @@ describe("paired host list", () => {
     const pending = upsertHost([], {
       hostId: "",
       label: "",
-      baseURL: "http://127.0.0.1:8787",
+      baseURL: "http://127.0.0.1:6996",
       token: "token-a",
     });
-    expect(recordKey(pending[0])).toBe("url:http://127.0.0.1:8787");
+    expect(recordKey(pending[0])).toBe("url:http://127.0.0.1:6996");
     const named = upsertHost(pending, hostA);
     expect(named).toHaveLength(1);
     expect(named[0].hostId).toBe("host-a");
@@ -97,7 +97,7 @@ describe("paired host list", () => {
     expect(cleared.find((h) => h.hostId === "host-a")).toMatchObject({
       hostId: "host-a",
       label: "Laptop",
-      baseURL: "http://127.0.0.1:8787",
+      baseURL: "http://127.0.0.1:6996",
       token: "",
     });
     expect(cleared.find((h) => h.hostId === "host-b")).toEqual(hostB);
@@ -115,12 +115,12 @@ describe("paired host storage", () => {
   it("migrates the legacy token pair into the list once", () => {
     const storage = memoryStorage({
       [LEGACY_TOKEN_KEY]: "token-a",
-      [LEGACY_URL_KEY]: "http://127.0.0.1:8787",
+      [LEGACY_URL_KEY]: "http://127.0.0.1:6996",
     });
     const loaded = loadPairedHosts(storage);
     expect(loaded.changed).toBe(true);
     expect(loaded.hosts).toEqual([
-      { hostId: "", label: "", baseURL: "http://127.0.0.1:8787", token: "token-a" },
+      { hostId: "", label: "", baseURL: "http://127.0.0.1:6996", token: "token-a" },
     ]);
     persistPairedHosts(storage, loaded);
     const again = loadPairedHosts(storage);
@@ -160,7 +160,7 @@ describe("paired host storage", () => {
       [HOSTS_STORAGE_KEY]: JSON.stringify(hosts),
       [ACTIVE_HOST_STORAGE_KEY]: "host-a",
       [LEGACY_TOKEN_KEY]: "token-a",
-      [LEGACY_URL_KEY]: "http://127.0.0.1:8787",
+      [LEGACY_URL_KEY]: "http://127.0.0.1:6996",
     });
     const loaded = loadPairedHosts(storage);
     expect(loaded.hosts).toHaveLength(2);

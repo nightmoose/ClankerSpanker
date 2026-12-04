@@ -40,7 +40,7 @@ fast-forward on the timer when no session is queued, running, or waiting
 on a person. Default is off.
 
 The button ships with the host. On the host machine, open
-`http://localhost:8787/setup` — **Update from repo** is on that page.
+`http://localhost:6996/setup` — **Update from repo** is on that page.
 The browser UI (`/app/`, header **Update**) has the same card. Those
 pages are what a machine has when only the host is installed. The card is
 hidden on `clankerspanker.tech` and through `tailscale serve` (see below). The
@@ -64,7 +64,7 @@ the gateway answers 403 when:
 Allowed: the iOS and Mac apps, which send no `Origin`, from any address. A
 phone on a Tailscale IP still works, because the peer address is not checked.
 The gateway's own pages on the direct listener (`/setup`, `/app/` on
-`http://<host>:8787`) also work, since their `Origin` matches the Host header.
+`http://<host>:6996`) also work, since their `Origin` matches the Host header.
 
 **Why.** Since RFC-058 phase 2 the host token works from the public page and
 through the serve listener. A token sitting in any browser's `localStorage`
@@ -73,7 +73,7 @@ leaked or stolen token alone does not reach the gateway from the internet,
 because it listens on loopback and the tailnet. So the browser is the path to
 close, and `Origin` plus the serve header is the smallest rule that closes it
 without breaking the phone. Gating on "this machine" was rejected because the
-phone reaches 8787 over a Tailscale IP and is not local.
+phone reaches 6996 over a Tailscale IP and is not local.
 
 The hosted site does not get an approval-style flow for these routes in this
 RFC. The web UI hides the button instead (`hostUpdateAvailable` in

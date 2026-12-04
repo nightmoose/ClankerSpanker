@@ -16,33 +16,33 @@ function req(remoteAddress: string, headers: Record<string, string>) {
 
 describe("isTrustedLocalPageRequest", () => {
   it("accepts a loopback request addressed to localhost", () => {
-    expect(isTrustedLocalPageRequest(req("127.0.0.1", { host: "localhost:8787" }), NAMES)).toBe(true);
+    expect(isTrustedLocalPageRequest(req("127.0.0.1", { host: "localhost:6996" }), NAMES)).toBe(true);
   });
 
   it("accepts a same-origin fetch from the /app/ page", () => {
     const r = req("127.0.0.1", {
-      host: "127.0.0.1:8787",
-      origin: "http://127.0.0.1:8787",
+      host: "127.0.0.1:6996",
+      origin: "http://127.0.0.1:6996",
       "sec-fetch-site": "same-origin",
     });
     expect(isTrustedLocalPageRequest(r, NAMES)).toBe(true);
   });
 
   it("refuses a peer on the network (phone, other laptop)", () => {
-    expect(isTrustedLocalPageRequest(req("10.0.0.50", { host: "100.64.0.10:8787" }), NAMES)).toBe(false);
+    expect(isTrustedLocalPageRequest(req("10.0.0.50", { host: "100.64.0.10:6996" }), NAMES)).toBe(false);
   });
 
   it("refuses DNS rebinding (loopback peer, foreign Host header)", () => {
-    expect(isTrustedLocalPageRequest(req("127.0.0.1", { host: "evil.example:8787" }), NAMES)).toBe(false);
+    expect(isTrustedLocalPageRequest(req("127.0.0.1", { host: "evil.example:6996" }), NAMES)).toBe(false);
   });
 
   it("refuses a cross-origin fetch from a web page", () => {
-    const r = req("127.0.0.1", { host: "localhost:8787", origin: "https://evil.example" });
+    const r = req("127.0.0.1", { host: "localhost:6996", origin: "https://evil.example" });
     expect(isTrustedLocalPageRequest(r, NAMES)).toBe(false);
   });
 
   it("refuses cross-site fetch metadata even without Origin", () => {
-    const r = req("127.0.0.1", { host: "localhost:8787", "sec-fetch-site": "cross-site" });
+    const r = req("127.0.0.1", { host: "localhost:6996", "sec-fetch-site": "cross-site" });
     expect(isTrustedLocalPageRequest(r, NAMES)).toBe(false);
   });
 
@@ -53,9 +53,9 @@ describe("isTrustedLocalPageRequest", () => {
 
 describe("stripPort", () => {
   it("handles names, IPv4 and bracketed IPv6", () => {
-    expect(stripPort("localhost:8787")).toBe("localhost");
-    expect(stripPort("100.64.0.10:8787")).toBe("100.64.0.10");
-    expect(stripPort("[::1]:8787")).toBe("::1");
+    expect(stripPort("localhost:6996")).toBe("localhost");
+    expect(stripPort("100.64.0.10:6996")).toBe("100.64.0.10");
+    expect(stripPort("[::1]:6996")).toBe("::1");
     expect(stripPort("my-host.local")).toBe("my-host.local");
   });
 });
@@ -106,7 +106,7 @@ describe("corsHeadersFor", () => {
       "http://clankerspanker.tech",
       "https://preview.vercel.app",
       "https://evil.example",
-      "http://127.0.0.1:8787",
+      "http://127.0.0.1:6996",
     ]) {
       expect(corsHeadersFor("/sessions", origin)).toBeNull();
     }
@@ -124,35 +124,35 @@ describe("nativeOnlyRefusal (RFC-059, RFC-060)", () => {
   const h = (headers: Record<string, string>) => ({ headers });
 
   it("allows a native client, which sends no Origin, from any address", () => {
-    expect(nativeOnlyRefusal(h({ host: "100.64.0.10:8787" }))).toBeNull();
-    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:8787" }))).toBeNull();
+    expect(nativeOnlyRefusal(h({ host: "100.64.0.10:6996" }))).toBeNull();
+    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:6996" }))).toBeNull();
   });
 
   it("allows the gateway's own page on the direct listener", () => {
     expect(
       nativeOnlyRefusal(
-        h({ host: "100.64.0.10:8787", origin: "http://100.64.0.10:8787", "sec-fetch-site": "same-origin" }),
+        h({ host: "100.64.0.10:6996", origin: "http://100.64.0.10:6996", "sec-fetch-site": "same-origin" }),
       ),
     ).toBeNull();
-    expect(nativeOnlyRefusal(h({ host: "localhost:8787", "sec-fetch-site": "same-origin" }))).toBeNull();
+    expect(nativeOnlyRefusal(h({ host: "localhost:6996", "sec-fetch-site": "same-origin" }))).toBeNull();
   });
 
   it("refuses the hosted product site", () => {
     expect(
-      nativeOnlyRefusal(h({ host: "127.0.0.1:8787", origin: HOSTED_PRODUCT_ORIGIN, "sec-fetch-site": "cross-site" })),
+      nativeOnlyRefusal(h({ host: "127.0.0.1:6996", origin: HOSTED_PRODUCT_ORIGIN, "sec-fetch-site": "cross-site" })),
     ).toMatch(/native apps/);
-    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:8787", origin: HOSTED_PRODUCT_ORIGIN }))).toMatch(/native apps/);
+    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:6996", origin: HOSTED_PRODUCT_ORIGIN }))).toMatch(/native apps/);
   });
 
   it("refuses foreign and null origins", () => {
-    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:8787", origin: "https://evil.example" }))).not.toBeNull();
-    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:8787", origin: "null" }))).not.toBeNull();
-    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:8787", origin: "https://127.0.0.1:8787" }))).not.toBeNull();
+    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:6996", origin: "https://evil.example" }))).not.toBeNull();
+    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:6996", origin: "null" }))).not.toBeNull();
+    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:6996", origin: "https://127.0.0.1:6996" }))).not.toBeNull();
   });
 
   it("refuses a cross-site browser request that omits Origin", () => {
-    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:8787", "sec-fetch-site": "cross-site" }))).not.toBeNull();
-    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:8787", "sec-fetch-site": "same-site" }))).not.toBeNull();
+    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:6996", "sec-fetch-site": "cross-site" }))).not.toBeNull();
+    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:6996", "sec-fetch-site": "same-site" }))).not.toBeNull();
   });
 
   it("refuses anything that came through tailscale serve, same-origin or not", () => {
@@ -169,6 +169,6 @@ describe("nativeOnlyRefusal (RFC-059, RFC-060)", () => {
         }),
       ),
     ).toMatch(/tailscale serve/);
-    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:8787", "tailscale-user-login": "" }))).not.toBeNull();
+    expect(nativeOnlyRefusal(h({ host: "127.0.0.1:6996", "tailscale-user-login": "" }))).not.toBeNull();
   });
 });

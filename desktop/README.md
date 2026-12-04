@@ -6,7 +6,7 @@
 > Do not ship dual session UIs on Mac. See [docs/CLIENTS.md](../docs/CLIENTS.md).
 
 ```
-Electron (Linux)  ──REST + WS──►  host/ gateway (:8787)
+Electron (Linux)  ──REST + WS──►  host/ gateway (:6996)
        │                                ├── grok
        └── spawn sibling host/ ─────────┘── claude
 ```
@@ -111,7 +111,7 @@ desktop/
 
 - Host token lives in host config; shell stores a per-host copy for API calls
 - Remote UI has no Node integration; renderer is sandboxed with contextIsolation
-- LAN / Tailscale only — do not expose `:8787` publicly
+- LAN / Tailscale only — do not expose `:6996` publicly
 
 ## Known Linux-only limitations
 

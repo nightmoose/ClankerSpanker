@@ -395,6 +395,25 @@ final class AppState: ObservableObject {
         selectedBoundProfileId = HostStore.selectedBoundProfileId
         loadEnabledProfilesFromStore()
         syncSocketPool()
+        migrateLegacyHostPorts()
+    }
+
+    /// The gateway's default port moved 8787 → 6996. Probe the new
+    /// port for any saved host still on the old one; reconnect at the
+    /// migrated address only if it answers — otherwise the socket pool keeps
+    /// using the saved `:8787` URL, so a host that hasn't upgraded yet still
+    /// connects.
+    private func migrateLegacyHostPorts() {
+        guard hosts.contains(where: { $0.migratedDefaultPortURL != nil }) else { return }
+        let before = hosts
+        Task {
+            let migrated = await HostStore.migrateLegacyPorts(hosts: before) { [api] candidate in
+                (try? await api.health(host: candidate)) != nil
+            }
+            guard migrated != before else { return }
+            hosts = migrated
+            syncSocketPool()
+        }
     }
 
     /// Reconcile the WS pool with the current host list (RFC-024). Called on

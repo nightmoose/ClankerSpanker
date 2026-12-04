@@ -3417,7 +3417,7 @@ function renderHost() {
     });
     return {
       bindHost: $("#hc-bindHost")?.value.trim(),
-      bindPort: Number($("#hc-bindPort")?.value || 8787),
+      bindPort: Number($("#hc-bindPort")?.value || 6996),
       grokBinary: $("#hc-grok")?.value.trim(),
       hostToken: $("#hc-token")?.value.trim(),
       allowCustomPaths: $("#hc-allow")?.checked,
@@ -3598,7 +3598,7 @@ function renderProfilesAdmin() {
           <h3>Profiles manager</h3>
           <p class="hint">Profile creation and secret editing are restricted to the machine running the host — API keys never traverse the network.
           You're connected to <code>${escapeHtml(activeHostURL || "?")}</code>, which the host sees as a non-loopback client, so this pane is read-only here.</p>
-          <p class="hint">Options: switch the active host to a loopback URL (<code>http://127.0.0.1:8787</code>) in Desktop settings, or open the built-in browser control plane at
+          <p class="hint">Options: switch the active host to a loopback URL (<code>http://127.0.0.1:6996</code>) in Desktop settings, or open the built-in browser control plane at
           <code>${escapeHtml(activeHostURL || "http://host")}/app/</code> on the host machine itself.</p>
         </div>
         <div class="card">
@@ -3900,7 +3900,7 @@ function renderDesktopSettings() {
           <label class="check"><input type="radio" name="mode" value="remote" ${activeHost.mode === "remote" ? "checked" : ""}/> Remote</label>
         </div>
         <label class="field">Host URL (remote mode)</label>
-        <input id="ds-url" value="${escapeAttr(activeHost.hostURL || "http://127.0.0.1:8787")}" />
+        <input id="ds-url" value="${escapeAttr(activeHost.hostURL || "http://127.0.0.1:6996")}" />
         <label class="field">Host token (remote; managed syncs from config file)</label>
         <input id="ds-token" value="${escapeAttr(activeHost.token || "")}" spellcheck="false" />
         <label class="field">Host package path (optional override)</label>
@@ -3977,7 +3977,7 @@ function renderDesktopSettings() {
   $("#btn-add-host")?.addEventListener("click", async () => {
     const name = prompt("Host name (e.g. laptop, work-box)");
     if (!name) return;
-    const hostURL = prompt("Host URL", "http://127.0.0.1:8787");
+    const hostURL = prompt("Host URL", "http://127.0.0.1:6996");
     if (!hostURL) return;
     const token = prompt("Host token (blank for managed local hosts)", "") || "";
     await window.clanker.saveHost({ name, hostURL, token, mode: token ? "remote" : "managed" });

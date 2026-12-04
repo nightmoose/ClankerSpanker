@@ -834,7 +834,7 @@ function renderProfiles() {
     return;
   }
   if (!state.admin) {
-    const localApp = `http://127.0.0.1:${window.location.port || 8787}/app/`;
+    const localApp = `http://127.0.0.1:${window.location.port || 6996}/app/`;
     root.innerHTML = `
       <div class="card">
         <h3>Profiles manager</h3>

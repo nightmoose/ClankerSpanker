@@ -17,7 +17,7 @@ foreground. A killed phone never learned that a session needed a person.
 
 ## What shipped
 
-The host sends Apple Push itself. Outbound HTTPS goes to Apple. Port 8787 stays on
+The host sends Apple Push itself. Outbound HTTPS goes to Apple. Port 6996 stays on
 loopback and Tailscale.
 
 - `host/src/notify/apns.ts` signs and sends the notification.

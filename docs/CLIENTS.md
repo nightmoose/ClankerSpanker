@@ -28,7 +28,7 @@ a gateway but do not run `ClankerSpanker.app`.
 | Host config + token | `~/.grok-dispatch/config.json` |
 | Session snapshots | `~/.grok-dispatch/sessions/` |
 | Auth header | `Authorization: Bearer <hostToken>` (legacy wire header still accepted by host) |
-| Default port | `8787` |
+| Default port | `6996` |
 
 Client shells **must not** invent parallel config roots or alternate ports without migration.
 
@@ -64,7 +64,7 @@ Gaps are product work on the **owning** client for that platform, not a reason t
 ┌─────────────────┐     REST/WS      ┌──────────────────┐
 │ Mac native app  │ ───────────────► │                  │
 │ Electron app    │ ───────────────► │  host/ gateway   │
-│ Browser         │ ───────────────► │  :8787           │
+│ Browser         │ ───────────────► │  :6996           │
 └────────┬────────┘                  └────────▲─────────┘
          │ spawn / launchd / systemd           │
          └─────────────────────────────────────┘

@@ -15,7 +15,7 @@ const DEFAULTS = {
       id: "local",
       name: "Local",
       mode: "managed",
-      hostURL: "http://127.0.0.1:8787",
+      hostURL: "http://127.0.0.1:6996",
       token: "",
     },
   ],
@@ -44,7 +44,7 @@ function normalizeHost(h, i = 0) {
     id: h?.id || newHostId(),
     name: (h?.name || (i === 0 ? "Local" : `Host ${i + 1}`)).toString().trim(),
     mode,
-    hostURL: String(h?.hostURL || "http://127.0.0.1:8787").trim().replace(/\/$/, ""),
+    hostURL: String(h?.hostURL || "http://127.0.0.1:6996").trim().replace(/\/$/, ""),
     token: String(h?.token || "").trim(),
   };
 }

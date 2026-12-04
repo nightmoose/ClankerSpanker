@@ -20,7 +20,7 @@ the process tree.
 RFC-010/011 (APNs) leaned on this by rsync-ing into
 `~/Library/Application Support/ClankerSpanker/host` and pointing docs at
 the `com.nightmoose.clankerspanker-host` LaunchAgent — which competes on
-port 8787 with the long-standing repo agent
+port 6996 with the long-standing repo agent
 `com.nightmoose.grok-dispatch-host` from
 `host/scripts/install-launchd.sh`. Two agents on one port is not a
 supported shape.
@@ -72,7 +72,7 @@ APNs delivery.
 - [ ] `make check` (vitest baseline 198 unchanged; refactor is
       Swift-only, no host code touched)
 - [ ] Manual soak on the Mac:
-  - Quit Mac app (Cmd-Q). `lsof -nP -iTCP:8787 -sTCP:LISTEN` still
+  - Quit Mac app (Cmd-Q). `lsof -nP -iTCP:6996 -sTCP:LISTEN` still
     reports the launchd node. iPhone stays connected.
   - Menu → Host → "Start local host" with API down: node comes back
     via `launchctl kickstart -k`.

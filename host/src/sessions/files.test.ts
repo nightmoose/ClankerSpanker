@@ -14,7 +14,7 @@ function config(dataDir: string, projects: HostConfigFile["projects"] = []): Hos
   return {
     hostToken: "t".repeat(32),
     bindHost: "127.0.0.1",
-    bindPort: 8787,
+    bindPort: 6996,
     grokBinary: "grok",
     projects,
     allowCustomPaths: true,

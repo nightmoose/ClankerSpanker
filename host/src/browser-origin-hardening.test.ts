@@ -80,13 +80,13 @@ function terminalOutcome(port: number, headers: Record<string, string>): Promise
 }
 
 describe("isForeignBrowserOrigin", () => {
-  const req = (headers: Record<string, string>) => ({ headers: { host: "127.0.0.1:8787", ...headers } });
+  const req = (headers: Record<string, string>) => ({ headers: { host: "127.0.0.1:6996", ...headers } });
 
   it("treats native, Electron and the gateway's own page as not foreign", () => {
     expect(isForeignBrowserOrigin(req({}))).toBe(false);
     expect(isForeignBrowserOrigin(req({ origin: "null" }))).toBe(false);
-    expect(isForeignBrowserOrigin(req({ origin: "http://127.0.0.1:8787" }))).toBe(false);
-    expect(isForeignBrowserOrigin(req({ origin: "HTTP://127.0.0.1:8787" }))).toBe(false);
+    expect(isForeignBrowserOrigin(req({ origin: "http://127.0.0.1:6996" }))).toBe(false);
+    expect(isForeignBrowserOrigin(req({ origin: "HTTP://127.0.0.1:6996" }))).toBe(false);
   });
 
   it("treats the hosted site and any other website as foreign", () => {

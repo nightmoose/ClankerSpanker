@@ -9,7 +9,7 @@ function testConfig(dataDir: string): HostConfigFile {
   return {
     hostToken: "t".repeat(32),
     bindHost: "127.0.0.1",
-    bindPort: 8787,
+    bindPort: 6996,
     grokBinary: "/bin/echo",
     projects: [],
     allowCustomPaths: true,

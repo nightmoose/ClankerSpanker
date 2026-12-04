@@ -51,7 +51,7 @@ the fix is client-side plumbing, not schema.
 ## Non-goals
 
 - Rewriting `HostProcessManager` to manage multiple local host processes.
-  Only one local host can bind port 8787; multi-host means one local +
+  Only one local host can bind port 6996; multi-host means one local +
   N remote. Local process management stays single-host.
 - Full renderer overhaul (routing, view layer). This RFC threads `hostId`
   through the existing view scaffolding without restructuring it.

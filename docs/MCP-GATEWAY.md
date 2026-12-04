@@ -70,7 +70,7 @@ launchctl kickstart -k "gui/$(id -u)/com.nightmoose.clankerspanker-host"
 Check it from the host:
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8787/mcp \
+curl -sS -X POST http://127.0.0.1:6996/mcp \
   -H "Authorization: Bearer $MCP_TOKEN" \
   -H "Accept: application/json, text/event-stream" \
   -H "Content-Type: application/json" \
@@ -81,7 +81,7 @@ The host token works in that header too. The MCP token does not work on `/sessio
 
 ## Exposing it
 
-Cloud agents are not on the tailnet, so `tailscale serve` (which only answers tailnet users) does not reach them. Do not point Funnel, a tunnel, or any public proxy at port **8787**. That port is the whole gateway.
+Cloud agents are not on the tailnet, so `tailscale serve` (which only answers tailnet users) does not reach them. Do not point Funnel, a tunnel, or any public proxy at port **6996**. That port is the whole gateway.
 
 Set `publicBindPort` (8790 in the example). The process listens on `127.0.0.1:8790` and answers `/mcp` and `/health` only. Then publish **that** port.
 
@@ -120,7 +120,7 @@ In the cloud client's custom MCP server form:
 
 The form's labels vary by product. The URL, the transport, and that header are the whole registration. No OAuth client is required.
 
-Local clients on the host can use `http://127.0.0.1:8787/mcp` with the same header and skip the tunnel.
+Local clients on the host can use `http://127.0.0.1:6996/mcp` with the same header and skip the tunnel.
 
 ## What you do on the Mac mini
 

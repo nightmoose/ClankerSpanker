@@ -6,7 +6,7 @@ struct HostEndpoint: Identifiable, Codable, Equatable, Hashable, Sendable {
     var id: UUID
     /// Friendly label, e.g. "Mac", "FullScore MBP"
     var name: String
-    /// e.g. http://100.64.0.10:8787 (Tailscale) or http://127.0.0.1:8787
+    /// e.g. http://100.64.0.10:6996 (Tailscale) or http://127.0.0.1:6996
     var baseURL: String
 
     init(id: UUID = UUID(), name: String, baseURL: String) {
@@ -87,6 +87,21 @@ struct HostEndpoint: Identifiable, Codable, Equatable, Hashable, Sendable {
     func deleteToken() {
         KeychainHelper.delete(key: tokenKey)
     }
+
+    /// The gateway's default port moved from 8787 to 6996. A host saved
+    /// before the move still points at the old port; this is the same
+    /// address with the new default substituted in, for a one-time probe on
+    /// connect. `nil` when `baseURL` isn't on the legacy port (nothing to migrate).
+    static let legacyDefaultPort = 8787
+    static let currentDefaultPort = 6996
+
+    var migratedDefaultPortURL: String? {
+        guard let url = URL(string: baseURL), url.port == HostEndpoint.legacyDefaultPort,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        components.port = HostEndpoint.currentDefaultPort
+        return components.url?.absoluteString
+    }
 }
 
 /// Profile chip bound to a specific host (multi-machine control).
@@ -151,6 +166,30 @@ enum HostStore {
         if let data = try? JSONEncoder().encode(cleaned) {
             UserDefaults.standard.set(data, forKey: hostsKey)
         }
+    }
+
+    /// The gateway's default port moved from 8787 to 6996. Probe the new
+    /// port for any saved host still on the old one; persist + keep the
+    /// migrated address only where it answers, so a host that hasn't
+    /// upgraded yet keeps connecting at its saved `:8787` URL. `probe`
+    /// returns whether the candidate (new-port) host is reachable.
+    static func migrateLegacyPorts(
+        hosts: [HostEndpoint],
+        probe: (HostEndpoint) async -> Bool
+    ) async -> [HostEndpoint] {
+        var updated = hosts
+        var changed = false
+        for i in updated.indices {
+            guard let migratedURL = updated[i].migratedDefaultPortURL else { continue }
+            var candidate = updated[i]
+            candidate.baseURL = migratedURL
+            if await probe(candidate) {
+                updated[i] = candidate
+                changed = true
+            }
+        }
+        if changed { saveHosts(updated) }
+        return updated
     }
 
     /// Keep one host per endpoint. Prefer a named non-empty token holder; migrate token if needed.

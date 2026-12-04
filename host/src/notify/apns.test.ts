@@ -61,7 +61,7 @@ describe("resolveApnsAuth + jwt", () => {
     return {
       hostToken: "t",
       bindHost: "127.0.0.1",
-      bindPort: 8787,
+      bindPort: 6996,
       grokBinary: "grok",
       projects: [],
       allowCustomPaths: true,

@@ -152,12 +152,12 @@ describe("mcpGateway config", () => {
       path,
       JSON.stringify({
         hostToken: HOST,
-        bindPort: 8787,
+        bindPort: 6996,
         serveBindPort: 8788,
         dataDir: dir,
         mcpGateway: {
           allowedRoots: ["relative/nope", "~/unused"],
-          publicBindPort: 8787,
+          publicBindPort: 6996,
           taskTimeoutMs: "nope",
           maxConcurrent: -1,
         },
@@ -181,7 +181,7 @@ describe("mcpGateway config", () => {
       path,
       JSON.stringify({
         hostToken: HOST,
-        bindPort: 8787,
+        bindPort: 6996,
         dataDir: dir,
         mcpGateway: { token: "  secret-token  ", allowedRoots: [root], publicBindPort: "8790", taskTimeoutMs: 0, maxConcurrent: 0 },
       }),

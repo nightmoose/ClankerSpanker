@@ -13,7 +13,7 @@ The design note was not in the tree. The number was not reassigned.
 ## Problem
 
 The gateway listened on every interface. A laptop on public Wi-Fi exposed port
-8787 to that network.
+6996 to that network.
 
 ## What shipped
 

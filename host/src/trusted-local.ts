@@ -52,7 +52,7 @@ export function localHostNames(): Set<string> {
   return names;
 }
 
-/** `[::1]:8787` → `::1`, `localhost:8787` → `localhost`. */
+/** `[::1]:6996` → `::1`, `localhost:6996` → `localhost`. */
 export function stripPort(host: string): string {
   const h = host.trim();
   if (h.startsWith("[")) {
@@ -161,7 +161,7 @@ export const NATIVE_ONLY_PATHS = new Set(["/exec", "/host/update"]);
  */
 export function nativeOnlyRefusal(req: Pick<IncomingMessage, "headers">): string | null {
   if (hasTailscaleUserHeader(req.headers)) {
-    return "Not available through tailscale serve. Use the iOS or Mac app, or the web UI at http://<host>:8787/app/.";
+    return "Not available through tailscale serve. Use the iOS or Mac app, or the web UI at http://<host>:6996/app/.";
   }
   const site = firstHeader(req.headers["sec-fetch-site"])?.toLowerCase();
   if (site && site !== "same-origin" && site !== "none") {

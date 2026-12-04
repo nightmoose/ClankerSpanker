@@ -20,7 +20,7 @@ Grok Bot agents run off the machine. They can call a remote MCP server, but they
 - Approving edits or shell commands from the connector. The phone still does that.
 - Driving Antigravity or the in-process bot. Engines are Claude and Grok.
 - A second auth system. `host/src/auth.ts` is unchanged. `/mcp` accepts the host bearer token or an optional `mcpGateway.token` checked with the same `tokensMatch`. The MCP token does not authorize any other route.
-- Publishing port 8787. The optional public listener is loopback and serves `/mcp` and `/health` only.
+- Publishing port 6996. The optional public listener is loopback and serves `/mcp` and `/health` only.
 - OAuth for the connector. A bearer token is the credential. Signing cloud clients into MCP OAuth is a follow-up.
 
 ## Fix

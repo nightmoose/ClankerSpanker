@@ -17,9 +17,9 @@ First run writes `~/.grok-dispatch/config.json` (mode `0600`) including a **host
 | URL | Purpose |
 |-----|---------|
 | [https://clankerspanker.tech/](https://clankerspanker.tech/) | Primary website. Chrome on the same machine calls this gateway over loopback |
-| `http://<host>:8787/app/` | The same control plane, served by the gateway (any browser on a machine that can reach it) |
-| `http://localhost:8787/setup` | Pairing: QR code + token. **Only answers on the host machine itself** |
-| `http://<host>:8787/health` | Liveness |
+| `http://<host>:6996/app/` | The same control plane, served by the gateway (any browser on a machine that can reach it) |
+| `http://localhost:6996/setup` | Pairing: QR code + token. **Only answers on the host machine itself** |
+| `http://<host>:6996/health` | Liveness |
 
 ### Run as a background service
 
@@ -53,12 +53,12 @@ Phones and other laptops should connect over Tailscale.
 
 ### Tailscale Serve (HTTPS for any browser, RFC-058 phase 2)
 
-`https://clankerspanker.tech` can only call `http://127.0.0.1:8787` from Chrome (an HTTPS page calling `http:` is mixed content). For Safari, Firefox, and other devices, give the gateway a tailnet HTTPS name:
+`https://clankerspanker.tech` can only call `http://127.0.0.1:6996` from Chrome (an HTTPS page calling `http:` is mixed content). For Safari, Firefox, and other devices, give the gateway a tailnet HTTPS name:
 
 1. Pick a machine name you don't mind being public. Enabling HTTPS publishes `<machine>.<tailnet>.ts.net` in Certificate Transparency logs. Rename the machine first if needed.
 2. In the Tailscale admin console, DNS page: MagicDNS on, HTTPS Certificates enabled.
 3. Set `"serveBindPort": 8788` (any free port other than `bindPort`; unset = off, the default) in `config.json` and restart the host. It logs `tailscale serve listener on http://127.0.0.1:8788`.
-4. `tailscale serve --bg 8788` — **the serve port, never 8787**. Use the `https://…ts.net` address it prints as the Host URL.
+4. `tailscale serve --bg 8788` — **the serve port, never 6996**. Use the `https://…ts.net` address it prints as the Host URL.
 5. `tailscale serve status` must show the entry as tailnet only. Funnel stays off.
 
 What the serve listener does:
@@ -67,9 +67,9 @@ What the serve listener does:
 - Every request (HTTP and WebSocket upgrade, `/health` included) without a non-empty `Tailscale-User-Login` header gets `403`. Serve sets that header for signed-in tailnet users and strips client-sent copies. Funnel and tagged nodes get no header, so they fail closed.
 - `/`, `/setup`, `/connect.json`, and `/mcp/oauth/callback` are not mounted (`404`).
 - The host token is still required for the API.
-- Any request carrying `Tailscale-User-Login`, on either port, is not "this machine": no `?admin=1` profile records, no profile create/edit/delete, no MCP catalog apply or OAuth, no legacy `?token=` WebSocket. Direct loopback to `8787` without the header is unchanged.
+- Any request carrying `Tailscale-User-Login`, on either port, is not "this machine": no `?admin=1` profile records, no profile create/edit/delete, no MCP catalog apply or OAuth, no legacy `?token=` WebSocket. Direct loopback to `6996` without the header is unchanged.
 
-Do not point `tailscale serve` (or Funnel) at `8787`: its peer is loopback, which `8787` treats as the host machine.
+Do not point `tailscale serve` (or Funnel) at `6996`: its peer is loopback, which `6996` treats as the host machine.
 
 ### Remote MCP (`POST /mcp`)
 
@@ -95,7 +95,7 @@ Add your own with `"discoverRoots": ["~/work"]` in `config.json`.
 
 ### Pairing a phone
 
-1. On the host machine open `http://localhost:8787/setup`.
+1. On the host machine open `http://localhost:6996/setup`.
 2. Point the iPhone camera at the QR code and tap the banner.
 3. The app asks **Add host?** (or **Update host token?** when that address is
    already saved). Tap it.
@@ -165,7 +165,7 @@ Authorization: Bearer <hostToken>
 {
   "hostToken": "…",
   "bindHost": "0.0.0.0",
-  "bindPort": 8787,
+  "bindPort": 6996,
   "grokBinary": "grok",
   "projects": [
     { "id": "my-app", "name": "My App", "path": "/home/you/code/my-app" }
@@ -182,7 +182,7 @@ Authorization: Bearer <hostToken>
 
 ## Security
 
-- Bind is `0.0.0.0:8787` by default — **Tailscale or LAN only**, not the public internet.
+- Bind is `0.0.0.0:6996` by default — **Tailscale or LAN only**, not the public internet.
 - Bearer host token authenticates browser and phone.
 - Agent auth is whatever is already configured on the host (`grok login`, Claude CLI, Antigravity `agy`, etc.).
 - Never starts Grok with `--always-approve` / yolo for write/execute tools.

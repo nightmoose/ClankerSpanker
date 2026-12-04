@@ -117,7 +117,7 @@ export function profileLockCopy(admin) {
   if (admin) {
     return "This browser is on the gateway machine. Profile create and edit still work on the Profiles tab. API keys stay in the gateway config on that machine.";
   }
-  return "Profile create and edit are locked from this browser. API keys stay on the host. On the computer running the gateway, open the Host panel or http://127.0.0.1:8787/app/ and use Profiles there.";
+  return "Profile create and edit are locked from this browser. API keys stay on the host. On the computer running the gateway, open the Host panel or http://127.0.0.1:6996/app/ and use Profiles there.";
 }
 
 function fact(label, body) {
@@ -225,7 +225,7 @@ export function adminConsoleHtml(model) {
       <label class="field" for="host-add-label">Label</label>
       <input id="host-add-label" autocomplete="off" placeholder="Optional name" />
       <label class="field" for="host-add-url">Host URL</label>
-      <input id="host-add-url" autocomplete="off" placeholder="http://127.0.0.1:8787 or https://machine.tailnet.ts.net" />
+      <input id="host-add-url" autocomplete="off" placeholder="http://127.0.0.1:6996 or https://machine.tailnet.ts.net" />
       <label class="field" for="host-add-token">Host token</label>
       <input id="host-add-token" autocomplete="off" placeholder="Paste the token" />
       <button type="button" class="primary" id="host-add-save" style="width:100%;margin-top:12px">Save gateway</button>

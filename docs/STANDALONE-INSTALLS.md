@@ -6,10 +6,10 @@ Goal: **same story on every OS** — install the gateway and the agent CLIs with
 
 | | |
 |--|--|
-| **What** | Node process on port **8787** that runs Grok/Claude and serves REST/WS + `/app/` |
+| **What** | Node process on port **6996** that runs Grok/Claude and serves REST/WS + `/app/` |
 | **Config** | `~/.grok-dispatch/config.json` (all OSes) |
 | **Dev** | `cd host && npm i && npm run build && npm start` |
-| **Website** | [https://clankerspanker.tech/](https://clankerspanker.tech/) in Chrome talks to `http://127.0.0.1:8787` on that machine. Any browser on the tailnet (Safari, Firefox, iPhone) uses `https://<machine>.<tailnet>.ts.net` from `tailscale serve` against `serveBindPort` ([host README](../host/README.md#tailscale-serve-https-for-any-browser-rfc-058-phase-2)). Or open `http://127.0.0.1:8787/app/` on the host. |
+| **Website** | [https://clankerspanker.tech/](https://clankerspanker.tech/) in Chrome talks to `http://127.0.0.1:6996` on that machine. Any browser on the tailnet (Safari, Firefox, iPhone) uses `https://<machine>.<tailnet>.ts.net` from `tailscale serve` against `serveBindPort` ([host README](../host/README.md#tailscale-serve-https-for-any-browser-rfc-058-phase-2)). Or open `http://127.0.0.1:6996/app/` on the host. |
 
 ### Managed by desktop apps (preferred for laptops)
 
@@ -99,7 +99,7 @@ Each machine still needs one checkout (`~/Projects/GrokDispatch`, or
 `repoDir` in `~/.grok-dispatch/config.json`). After this build is installed
 once:
 
-- On that machine, open `http://localhost:8787/setup` and press
+- On that machine, open `http://localhost:6996/setup` and press
   **Update from repo**. The same button is in the host’s browser UI
   (header **Update**). No ClankerSpanker app required.
 - The Mac app and iPhone have the same button under Settings → Hosts,
@@ -130,5 +130,5 @@ checkout that tracks `origin/main` (RFC-034).
 
 - Host token stays in `~/.grok-dispatch/config.json` (user-only permissions).  
 - Desktop apps may store a copy for API calls; host config remains source of truth.  
-- Do not expose `:8787` to the public internet.
-- `tailscale serve` goes against `serveBindPort`, never `:8787`. Keep Funnel off. Enabling Tailscale HTTPS puts the machine name in public Certificate Transparency logs, so rename a sensitively named machine first.
+- Do not expose `:6996` to the public internet.
+- `tailscale serve` goes against `serveBindPort`, never `:6996`. Keep Funnel off. Enabling Tailscale HTTPS puts the machine name in public Certificate Transparency logs, so rename a sensitively named machine first.

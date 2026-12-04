@@ -3,7 +3,7 @@ info:
   title: ClankerSpanker Host API
   version: 0.1.0
 servers:
-  - url: http://localhost:8787
+  - url: http://localhost:6996
 paths:
   /health:
     get:

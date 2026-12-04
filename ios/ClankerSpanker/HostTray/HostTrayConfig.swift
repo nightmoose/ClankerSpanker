@@ -19,7 +19,7 @@ enum HostTrayConfig {
         guard let data = try? Data(contentsOf: configURL),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let port = obj["bindPort"] as? Int
-        else { return 8787 }
+        else { return 6996 }
         return port
     }
 }

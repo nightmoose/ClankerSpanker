@@ -1,7 +1,7 @@
 # Security Policy
 
 ClankerSpanker runs an agent gateway that can execute code on your machine.
-Treat the host token like a password and never expose port 8787 to the public
+Treat the host token like a password and never expose port 6996 to the public
 internet (use loopback and/or Tailscale).
 
 The public site [https://clankerspanker.tech/](https://clankerspanker.tech/) is a static page.

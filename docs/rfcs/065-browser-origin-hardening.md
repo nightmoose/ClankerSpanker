@@ -10,7 +10,7 @@
 ## Problem
 
 Since RFC-058, the browser UI also runs from `https://clankerspanker.tech` and keeps the
-host token in `localStorage` on that origin. It reaches the gateway at `http://127.0.0.1:8787`
+host token in `localStorage` on that origin. It reaches the gateway at `http://127.0.0.1:6996`
 (Chrome, Local Network Access) or through `tailscale serve` (RFC-058 phase 2). RFC-059/060 made
 `POST /exec` and `/host/update` native-only (`nativeOnlyRefusal`, `host/src/trusted-local.ts`).
 A live eval on 2026-10-20 found two paths those rules missed. Both were reproduced against the

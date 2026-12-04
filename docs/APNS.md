@@ -2,7 +2,7 @@
 
 The iPhone badge and approval banners only update locally while
 ClankerSpanker is running. The **host** sends Apple Push so a killed
-phone still sees work. Outbound HTTPS to Apple; port 8787 stays LAN /
+phone still sees work. Outbound HTTPS to Apple; port 6996 stays LAN /
 Tailscale.
 
 Install on a physical iPhone to test (push does not work in the simulator).

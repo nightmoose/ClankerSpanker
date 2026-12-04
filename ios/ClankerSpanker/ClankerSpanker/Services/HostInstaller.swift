@@ -71,7 +71,7 @@ enum HostInstaller {
 
     /// Copy/build host into Application Support and optionally load launchd.
     /// `takeoverStandalone` boots out `com.nightmoose.grok-dispatch-host`
-    /// first if it is loaded — required because both agents bind port 8787.
+    /// first if it is loaded — required because both agents bind port 6996.
     /// Reads and saves the source path on the main actor; the build, npm and
     /// launchctl run off it. `log` may be called from any thread.
     static func install(
@@ -227,7 +227,7 @@ enum HostInstaller {
             at: plistURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        // Both LaunchAgents bind port 8787 — only one can be loaded at a
+        // Both LaunchAgents bind port 6996 — only one can be loaded at a
         // time. If the repo-standalone agent is up, refuse unless the
         // caller (typically the Host panel confirm alert) opted in.
         if isAgentLoaded(standaloneLabel) {

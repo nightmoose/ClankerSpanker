@@ -11,7 +11,7 @@
  * session/bot/task being touched.
  */
 const Api = (() => {
-  let hostURL = "http://127.0.0.1:8787";
+  let hostURL = "http://127.0.0.1:6996";
   let token = "";
 
   function setConnection({ hostURL: url, token: t } = {}) {

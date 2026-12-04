@@ -60,7 +60,7 @@ For URL servers, the profile editor shows **Sign in** / **Sign out**.
 
 1. Sign in starts MCP OAuth 2.1 + PKCE on this Mac.
 2. The authorization server redirects to
-   `http://127.0.0.1:8787/mcp/oauth/callback`.
+   `http://127.0.0.1:6996/mcp/oauth/callback`.
 3. Tokens land in `~/.grok-dispatch/mcp-oauth/{profileId}/{serverName}.json`
    (mode `0600`), not in `config.json`.
 4. Dispatch injects `Authorization: Bearer …` unless the JSON already set

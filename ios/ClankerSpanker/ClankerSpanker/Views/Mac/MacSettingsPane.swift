@@ -67,9 +67,9 @@ struct MacSettingsPane: View {
                         }
 
                         Button {
-                            editingHost = HostEndpoint(name: "", baseURL: "http://127.0.0.1:8787")
+                            editingHost = HostEndpoint(name: "", baseURL: "http://127.0.0.1:6996")
                             draftName = ""
-                            draftURL = "http://127.0.0.1:8787"
+                            draftURL = "http://127.0.0.1:6996"
                             draftToken = ""
                         } label: {
                             Label("Add host", systemImage: "plus.circle.fill")

@@ -36,4 +36,4 @@ left gaps:
       hidden; New project with a relative path → "Project paths must be
       absolute…"; session view shows pytest `exit 1` + error.
 - [x] Electron: `node --check` on all renderer files (not launched: it
-      manages its own host and would contend for :8787 on this Mac).
+      manages its own host and would contend for :6996 on this Mac).

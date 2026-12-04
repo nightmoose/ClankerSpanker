@@ -18,7 +18,7 @@ Nothing leaves your machines except what the agents themselves send to their pro
 
 ```
 Mac native app  ──┐
-Linux Electron  ──┼── REST + WebSocket ──►  Host gateway (:8787)
+Linux Electron  ──┼── REST + WebSocket ──►  Host gateway (:6996)
 Browser /app/   ──┤                              ├── grok agent (ACP)
 iOS (phone)     ──┘                              └── claude (+ approval hooks)
 ```
@@ -26,8 +26,8 @@ iOS (phone)     ──┘                              └── claude (+ appro
 ## Quickstart
 
 The primary website is [https://clankerspanker.tech/](https://clankerspanker.tech/).
-In Chrome, with the gateway already running on that computer, paste `http://127.0.0.1:8787` and the token from the host machine's setup page.
-Firefox and Safari use the on-machine page instead: `http://127.0.0.1:8787/app/`. That address is one you open; the site does not redirect you there.
+In Chrome, with the gateway already running on that computer, paste `http://127.0.0.1:6996` and the token from the host machine's setup page.
+Firefox and Safari use the on-machine page instead: `http://127.0.0.1:6996/app/`. That address is one you open; the site does not redirect you there.
 
 Requires Node 22+ and the agent CLI(s) you want to drive (`grok`, `claude`).
 
@@ -37,8 +37,8 @@ cd ClankerSpanker/host
 npm install && npm run build && npm start
 ```
 
-1. Open `http://localhost:8787/setup` **on the host machine** to see the QR code and token.
-2. Open [https://clankerspanker.tech/](https://clankerspanker.tech/) in Chrome and sign in with the token, or open `http://localhost:8787/app/` on the host machine, or pair the iOS / desktop client.
+1. Open `http://localhost:6996/setup` **on the host machine** to see the QR code and token.
+2. Open [https://clankerspanker.tech/](https://clankerspanker.tech/) in Chrome and sign in with the token, or open `http://localhost:6996/app/` on the host machine, or pair the iOS / desktop client.
 3. Pick a project and send your first prompt.
 
 Run it as a background service: `./scripts/install-service.sh` (macOS launchd / Linux `systemd --user`).
@@ -67,11 +67,11 @@ ClankerSpanker/
 
 | | |
 |--|--|
-| Browser UI | [https://clankerspanker.tech/](https://clankerspanker.tech/) in Chrome, or `http://<host-ip>:8787/app/` on the gateway |
-| Pair a phone | `http://localhost:8787/setup` on the host (QR code; host-machine only) |
+| Browser UI | [https://clankerspanker.tech/](https://clankerspanker.tech/) in Chrome, or `http://<host-ip>:6996/app/` on the gateway |
+| Pair a phone | `http://localhost:6996/setup` on the host (QR code; host-machine only) |
 | Config | `~/.grok-dispatch/config.json` (legacy directory name from the project's earlier name; kept for compatibility) |
 
-Port `8787` is the default; change it with `bindPort` in the config. See [`host/README.md`](host/README.md).
+Port `6996` is the default; change it with `bindPort` in the config. See [`host/README.md`](host/README.md).
 
 ## 2. Laptop clients
 
@@ -101,7 +101,7 @@ Standalone host + agent CLIs: [docs/STANDALONE-INSTALLS.md](docs/STANDALONE-INST
 ### Browser (any OS)
 
 Chrome on the same computer as the gateway: [https://clankerspanker.tech/](https://clankerspanker.tech/).
-Any browser on the host machine: `http://127.0.0.1:8787/app/` with the host token.
+Any browser on the host machine: `http://127.0.0.1:6996/app/` with the host token.
 No local process management.
 
 ### iPhone
@@ -136,7 +136,7 @@ cp ios/ClankerSpanker/Config/Local.xcconfig.sample ios/ClankerSpanker/Config/Loc
 
 The gateway is also an MCP server. A cloud client can start Claude Code and Grok Build tasks on the host, then poll output, send a follow-up, and read the diff. Edits and shell commands still wait for approval on the phone.
 
-`POST /mcp` uses the host bearer token, or a separate `mcpGateway.token` that cannot call the rest of the API. To publish it, set `publicBindPort` and point Tailscale Funnel or a Cloudflare Tunnel at that loopback port only — not at 8787.
+`POST /mcp` uses the host bearer token, or a separate `mcpGateway.token` that cannot call the rest of the API. To publish it, set `publicBindPort` and point Tailscale Funnel or a Cloudflare Tunnel at that loopback port only — not at 6996.
 
 Setup, the token, and the connector fields: **[docs/MCP-GATEWAY.md](docs/MCP-GATEWAY.md)**.
 

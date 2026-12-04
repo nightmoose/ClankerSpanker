@@ -18,7 +18,7 @@ docs still say “operator: run this when you get back to the Mac”
 
 A raw OpenSSH client in the app would be a second security and
 connectivity stack (port 22, keys, `Remote Login`, a different host
-string than `:8787`). The product already has an authenticated gateway.
+string than `:6996`). The product already has an authenticated gateway.
 
 ## Non-goals
 
@@ -32,7 +32,7 @@ string than `:8787`). The product already has an authenticated gateway.
 
 Authenticated **PTY over WebSocket** on the existing host:
 
-- `ws://<host>:8787/ws/terminal?token=` — same token as `/ws` (`tokensMatch`,
+- `ws://<host>:6996/ws/terminal?token=` — same token as `/ws` (`tokensMatch`,
   empty token authorises nobody). No new header name.
 - Host spawns the user’s login shell (`$SHELL -il`) on a real PTY via a
   stdlib **Python 3** bridge (`pty.fork`). No `node-pty` native addon

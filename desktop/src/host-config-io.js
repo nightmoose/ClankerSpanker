@@ -20,7 +20,7 @@ function ensureHostConfig(configPath = hostConfigPath()) {
   const created = {
     hostToken: crypto.randomBytes(24).toString("hex"),
     bindHost: "auto", // RFC-028: loopback + Tailscale
-    bindPort: 8787,
+    bindPort: 6996,
     grokBinary: "grok",
     projects: [],
     allowCustomPaths: true,
@@ -74,7 +74,7 @@ function publicHostConfig(raw) {
   return {
     hostToken: raw.hostToken || "",
     bindHost: raw.bindHost || "0.0.0.0",
-    bindPort: Number(raw.bindPort || 8787),
+    bindPort: Number(raw.bindPort || 6996),
     grokBinary: raw.grokBinary || "grok",
     projects: raw.projects || [],
     allowCustomPaths: raw.allowCustomPaths !== false,

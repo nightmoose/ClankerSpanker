@@ -2,16 +2,16 @@
  * How the browser control plane reaches a gateway.
  *
  * The hosted page at https://clankerspanker.tech calls either a gateway on the
- * same computer (http://127.0.0.1:8787, Chrome only, after the loopback
+ * same computer (http://127.0.0.1:6996, Chrome only, after the loopback
  * permission) or a gateway on the user's tailnet through `tailscale serve`
  * (https://<node>.<tailnet>.ts.net, any browser, RFC-058 phase 2).
  * Keep HOSTED_PRODUCT_ORIGIN in sync with host/src/trusted-local.ts.
  */
 
 export const HOSTED_PRODUCT_ORIGIN = "https://clankerspanker.tech";
-export const LOOPBACK_GATEWAY = "http://127.0.0.1:8787";
-export const LOOPBACK_SETUP = "http://127.0.0.1:8787/setup";
-export const LOOPBACK_APP = "http://127.0.0.1:8787/app/";
+export const LOOPBACK_GATEWAY = "http://127.0.0.1:6996";
+export const LOOPBACK_SETUP = "http://127.0.0.1:6996/setup";
+export const LOOPBACK_APP = "http://127.0.0.1:6996/app/";
 
 export function isLoopbackHost(hostname) {
   const host = String(hostname || "")

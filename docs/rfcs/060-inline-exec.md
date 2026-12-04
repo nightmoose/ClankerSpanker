@@ -61,7 +61,7 @@ the gateway answers 403 when:
 Allowed: the iOS and Mac apps, which send no `Origin`, from any address. A
 phone on a Tailscale IP still works, because the peer address is not checked.
 The gateway's own pages on the direct listener (`/setup`, `/app/` on
-`http://<host>:8787`) also work, since their `Origin` matches the Host header.
+`http://<host>:6996`) also work, since their `Origin` matches the Host header.
 
 **Why.** Since RFC-058 phase 2 the host token works from the public page and
 through the serve listener. A token sitting in any browser's `localStorage`
@@ -70,7 +70,7 @@ leaked or stolen token alone does not reach the gateway from the internet,
 because it listens on loopback and the tailnet. So the browser is the path to
 close, and `Origin` plus the serve header is the smallest rule that closes it
 without breaking the phone. Gating on "this machine" was rejected because the
-phone reaches 8787 over a Tailscale IP and is not local.
+phone reaches 6996 over a Tailscale IP and is not local.
 
 No web client calls `/exec` today. A browser Run button on the hosted site
 would need an approval-style confirmation on the gateway first, which is a

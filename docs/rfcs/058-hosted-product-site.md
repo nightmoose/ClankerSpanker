@@ -9,7 +9,7 @@
 
 ## Problem
 
-The browser control plane (`host/web/`, served at `/app/` by `host/src/server.ts`) is only reachable on the gateway's own listener, default port 8787, bound to loopback plus Tailscale addresses (`host/src/bind-addresses.ts`, `bindHost: "auto"`). A visitor to a public URL cannot use the product. The README's quickstart points at `http://localhost:8787/setup` and `http://localhost:8787/app/`.
+The browser control plane (`host/web/`, served at `/app/` by `host/src/server.ts`) is only reachable on the gateway's own listener, default port 6996, bound to loopback plus Tailscale addresses (`host/src/bind-addresses.ts`, `bindHost: "auto"`). A visitor to a public URL cannot use the product. The README's quickstart points at `http://localhost:6996/setup` and `http://localhost:6996/app/`.
 
 The company is entering ClankerSpanker in the [.tech No Excuses Fund](https://noexcuses.tech). The fund site's own FAQ, retrieved 2026-10-19, says:
 
@@ -44,9 +44,9 @@ Five decisions. Implementation is later phases; this document changes no runtime
 
 The host token and WebSocket tickets stay as they are. `host/src/auth.ts` requires `Authorization: Bearer` (or the legacy token headers). `host/src/ws-tickets.ts` trades that bearer, via `POST /ws/ticket`, for a single-use ~30s ticket. `host/web/app.js` `connectWs()` already opens `wss:` when `baseURL` is `https:` and `ws:` otherwise, with `?ticket=`, never `?token=` off the machine (`wsUpgradeAuthorized` in `host/src/server.ts`).
 
-#### Why a public HTTPS page cannot call `:8787` unchanged
+#### Why a public HTTPS page cannot call `:6996` unchanged
 
-MDN's [mixed content](https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content) definition: `fetch()` and WebSocket from an HTTPS document to `http:` / `ws:` are blockable mixed content. Browsers block them. `https://clankerspanker.tech` → `http://127.0.0.1:8787` and `ws://127.0.0.1:8787/ws` are in that class. A localhost page is itself a secure context; that does not make it a legal subresource of a public HTTPS page.
+MDN's [mixed content](https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content) definition: `fetch()` and WebSocket from an HTTPS document to `http:` / `ws:` are blockable mixed content. Browsers block them. `https://clankerspanker.tech` → `http://127.0.0.1:6996` and `ws://127.0.0.1:6996/ws` are in that class. A localhost page is itself a secure context; that does not make it a legal subresource of a public HTTPS page.
 
 Chrome's exception is Local Network Access, documented in the [Chrome developer blog, 2025-06-09, updated 2025-09-29](https://developer.chrome.com/blog/local-network-access): the permission prompt ships in Chrome 142. A public site may request loopback or local after the user grants `loopback-network` or `local-network`, and Chrome then skips mixed-content blocking when it knows the target is local before DNS:
 
@@ -54,7 +54,7 @@ Chrome's exception is Local Network Access, documented in the [Chrome developer 
 - a `.local` name, or
 - `fetch(..., { targetAddressSpace: "loopback" | "local" })`.
 
-The [Local Network Access spec](https://wicg.github.io/local-network-access/) classifies `100.64.0.0/10` (carrier-grade NAT, which is Tailscale's IPv4 range) as **local**, and `127.0.0.0/8` as **loopback**. So a public page calling a `*.ts.net` name that resolves to `100.64/10` still raises Chrome's local-network prompt even when both sides are HTTPS. MDN's [local network access](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Local_network_access) page is the cross-browser statement: the permission exists in browsers that implement the spec. Firefox and Safari are not claimed here. Phase 1's supported browser is Chrome; phase 2's ts.net path is plain HTTPS and is meant to work in any browser. The gateway's own `http://127.0.0.1:8787/app/` remains the same-origin page for other browsers. The `.tech` site does not redirect to it (FAQ 03).
+The [Local Network Access spec](https://wicg.github.io/local-network-access/) classifies `100.64.0.0/10` (carrier-grade NAT, which is Tailscale's IPv4 range) as **local**, and `127.0.0.0/8` as **loopback**. So a public page calling a `*.ts.net` name that resolves to `100.64/10` still raises Chrome's local-network prompt even when both sides are HTTPS. MDN's [local network access](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Local_network_access) page is the cross-browser statement: the permission exists in browsers that implement the spec. Firefox and Safari are not claimed here. Phase 1's supported browser is Chrome; phase 2's ts.net path is plain HTTPS and is meant to work in any browser. The gateway's own `http://127.0.0.1:6996/app/` remains the same-origin page for other browsers. The `.tech` site does not redirect to it (FAQ 03).
 
 WebSocket needs its own option. [Chrome 154 release notes](https://chromestatus.com/release-notes/154) (scheduled stable 2026-09-22) add `new WebSocket(url, { targetAddressSpace: "loopback" | "local" })`, with the same permission and the same "name must actually resolve there" rule. The tester records the Chrome version. Live updates on the loopback path are not done until that option connects.
 
@@ -77,30 +77,30 @@ In `host/web/app.js`, when `baseURL`'s host is `localhost`, `127.0.0.1`, or `[::
 
 Serve adds `Tailscale-User-Login`, `Tailscale-User-Name`, and `Tailscale-User-Profile-Pic` on the request to the backend, and strips those headers if the client sent them. Funnel traffic does not get the headers. Tagged nodes do not get them either. Tailscale's own guidance: a backend that trusts the headers listens on localhost only, otherwise anyone who can reach the port can forge them.
 
-That collides with `isLocalMachineReq` (`host/src/server.ts`), which treats a loopback TCP peer as "this machine" and therefore allows profile create/delete, `GET /profiles?admin=1` (full records, including `env`), MCP catalog apply, and MCP OAuth. Pointing today's `:8787` at `tailscale serve` would make every tailnet caller look local, because the peer is tailscaled on loopback.
+That collides with `isLocalMachineReq` (`host/src/server.ts`), which treats a loopback TCP peer as "this machine" and therefore allows profile create/delete, `GET /profiles?admin=1` (full records, including `env`), MCP catalog apply, and MCP OAuth. Pointing today's `:6996` at `tailscale serve` would make every tailnet caller look local, because the peer is tailscaled on loopback.
 
 Phase 2 adds a **serve listener**, default off:
 
 - Config `serveBindPort` (number, unset = off). When set, listen on `127.0.0.1` only, on that port, and run the same HTTP handler.
 - On that listener, a request without a non-empty `Tailscale-User-Login` is `403` for every path, including `/health`. Funnel adds no identity header, so Funnel pointed at this port fails closed. Tagged nodes fail closed too; they are unsupported on this listener (Serve docs: headers are not populated for tagged devices).
-- `isLocalMachineReq` is false when `Tailscale-User-Login` is present, on either listener. Direct loopback to `:8787` with no such header stays local, which is the Mac app, Electron, and `/setup`.
+- `isLocalMachineReq` is false when `Tailscale-User-Login` is present, on either listener. Direct loopback to `:6996` with no such header stays local, which is the Mac app, Electron, and `/setup`.
 - The serve listener does not mount `/`, `/setup`, `/connect.json`, or `/mcp/oauth/callback`.
 - Profile secret routes stay on the local-machine gate. A tailnet browser, even with the host token, gets the public profile list and `?usage=1`, not `adminProfiles`.
-- The operator runs `tailscale serve` against `serveBindPort`, not against `8787`. The page's Host URL is the printed `https://…ts.net` origin.
+- The operator runs `tailscale serve` against `serveBindPort`, not against `6996`. The page's Host URL is the printed `https://…ts.net` origin.
 
 **As implemented** (`host/src/tailscale-serve.ts`, wired in `host/src/server.ts`):
 
 - `serveBindPort` must be an integer port different from `bindPort`. Anything else logs a warning and leaves the listener off. The listener binds `127.0.0.1` only, never `::1` or a Tailscale address.
 - The gate runs before routing. No non-empty `Tailscale-User-Login` → `403` JSON, every method and path, `OPTIONS` preflights included. The same check runs on WebSocket upgrades, which get a raw `403` and a closed socket before `ws` sees them. With the header, `/`, `/setup`, `/connect.json`, and `/mcp/oauth/callback` (trailing slash folded) are `404`. Everything else goes to the normal handler, so the token is still required and `/app/` is served (a tailnet browser can also use `https://…ts.net/app/` same-origin).
-- "Header present" for the local-machine rule means the header exists at all, empty value included. One helper, `isLocalMachineRequest`, backs `isLocalMachineReq`, the legacy `?token=` WebSocket check, and the "local client present" set that suppresses desktop notifications. `isTrustedLocalPageRequest` (`/setup`, `/connect.json` on `:8787`) also refuses a request that carries the header.
+- "Header present" for the local-machine rule means the header exists at all, empty value included. One helper, `isLocalMachineRequest`, backs `isLocalMachineReq`, the legacy `?token=` WebSocket check, and the "local client present" set that suppresses desktop notifications. `isTrustedLocalPageRequest` (`/setup`, `/connect.json` on `:6996`) also refuses a request that carries the header.
 - CORS is unchanged: the serve listener runs the same `corsHeadersFor`, so `https://clankerspanker.tech` is reflected there too. The `Access-Control-Allow-Private-Network` opt-in from phase 1 is sent but not needed for a `https:` ts.net target; Chrome's Local Network Access prompt decides that case, not a PNA preflight.
 - Client (`host/web/gateway-client.js`): the Host URL field accepts `https://<node>.<tailnet>.ts.net` (a bare `node.tailnet.ts.net` gets `https://`). A ts.net gateway is sent **no** `targetAddressSpace`, not even `local`. The option only exists so Chrome can skip mixed-content blocking for an `http:` target known to be local before DNS. An `https:` target is not mixed content; Chrome resolves the name into `100.64/10` and raises the local-network prompt by itself. Declaring `local` would only add a failure mode for a name that resolves elsewhere. The non-Chrome notice is not shown when the stored Host URL is a ts.net name, and a failed fetch to one gets a tailnet-specific message.
 
-`8787` itself stays `bindHost: "auto"` (loopback + Tailscale IPs) for native clients. Those clients are unchanged.
+`6996` itself stays `bindHost: "auto"` (loopback + Tailscale IPs) for native clients. Those clients are unchanged.
 
 #### Rejected options
 
-**Tailscale Funnel.** [Funnel](https://tailscale.com/docs/features/tailscale-funnel) publishes a local service to the internet on `443`, `8443`, or `10000`, TLS only, under the tailnet's `ts.net` name. The relay description says the relay cannot decrypt the TCP proxy; termination of the HTTPS reverse proxy is still on the node's tailscaled, and the backend peer is loopback with **no** identity headers. Combined with `isLocalMachineReq`, Funnel aimed at `:8787` would treat the internet as the host machine. A host token copied out of `localStorage` would then be usable from any network, and the token is enough to dispatch an agent that can edit files and run commands. That also contradicts `SECURITY.md` and `docs/STANDALONE-INSTALLS.md` ("do not expose `:8787` to the public internet"). The Serve page and the Funnel page disagree on whether Funnel is on by default in a tailnet; the supported command is `tailscale serve`, and the operator turns Funnel off for the device. The tester checks the serve status output and confirms the port is not public.
+**Tailscale Funnel.** [Funnel](https://tailscale.com/docs/features/tailscale-funnel) publishes a local service to the internet on `443`, `8443`, or `10000`, TLS only, under the tailnet's `ts.net` name. The relay description says the relay cannot decrypt the TCP proxy; termination of the HTTPS reverse proxy is still on the node's tailscaled, and the backend peer is loopback with **no** identity headers. Combined with `isLocalMachineReq`, Funnel aimed at `:6996` would treat the internet as the host machine. A host token copied out of `localStorage` would then be usable from any network, and the token is enough to dispatch an agent that can edit files and run commands. That also contradicts `SECURITY.md` and `docs/STANDALONE-INSTALLS.md` ("do not expose `:6996` to the public internet"). The Serve page and the Funnel page disagree on whether Funnel is on by default in a tailnet; the supported command is `tailscale serve`, and the operator turns Funnel off for the device. The tester checks the serve status output and confirms the port is not public.
 
 **A relay or tunnel the company runs.** Any design where the browser's API calls go to a host we operate, and that host forwards them to the gateway, puts prompts and the bearer token on infrastructure that is not the user's. Even a byte-splice relay sees the token if the inner hop is not a separate TLS session terminated only on the gateway, and it makes the gateway reachable through a public address. That is a stated change to the local-first promise, and this RFC does not make that change.
 
@@ -152,7 +152,7 @@ Vercel documents the pieces we depend on:
 | `/app/` | The same UI, so existing `/app/` links keep working once they point at this origin. |
 | `/admin` | The console in §2. Paired gateways saved in this browser, with health, push status, and usage for the selected gateway. |
 | `/docs/` | Install, threat model (one page: loopback, Tailscale, token, what never gets uploaded), and links to the in-repo docs. Written for this origin. |
-| `/download/` | How to run the gateway (`host/` quickstart and `scripts/install-service.sh`) and how to connect this page to it. Mac and Linux client pointers stay as secondary links. The fallback sentence for Firefox and Safari is on this page: open `http://127.0.0.1:8787/app/` on the host machine. |
+| `/download/` | How to run the gateway (`host/` quickstart and `scripts/install-service.sh`) and how to connect this page to it. Mac and Linux client pointers stay as secondary links. The fallback sentence for Firefox and Safari is on this page: open `http://127.0.0.1:6996/app/` on the host machine. |
 
 Deploy root is a new `site/` directory. Its build copies `host/web/` into the output (both `/` and `/app/`) so `app.js` is not forked. `site/docs/` and `site/download/` are authored pages. Vercel's build command runs that copy. Generated copies are not committed.
 
@@ -172,11 +172,11 @@ Exposing a browser origin the user does not control (we publish the JavaScript; 
 
 **Controls, in the order they ship.**
 
-1. Phase 1 does not put Serve or Funnel in front of `:8787`. The loopback path's TCP peer really is the host machine, so `isLocalMachineReq` and RFC-026 keep their current meaning. A malicious page still needs the token, and Chrome's permission prompt is the other gate (the [LNA blog](https://developer.chrome.com/blog/local-network-access) is explicitly about public sites driving local devices).
+1. Phase 1 does not put Serve or Funnel in front of `:6996`. The loopback path's TCP peer really is the host machine, so `isLocalMachineReq` and RFC-026 keep their current meaning. A malicious page still needs the token, and Chrome's permission prompt is the other gate (the [LNA blog](https://developer.chrome.com/blog/local-network-access) is explicitly about public sites driving local devices).
 2. The bundle stays first-party. `script-src 'self'`, no inline script, no third-party script host. `host/web/vendor/xterm.min.js` is already vendored; it stays in the copy. Production deploys come from `main` only. A preview deployment cannot read production `localStorage`.
 3. Phase 2's serve listener fails closed without `Tailscale-User-Login`, and that header forces `isLocalMachineReq` false. Profile `env`, MCP client secrets, `/setup`, and `/connect.json` are not reachable through the tailnet URL. The bearer token is still required on top of the Tailscale identity (a tailnet peer is not authorized to dispatch).
 4. WebSocket tickets stay single-use and short-lived. The long-lived token is not placed in the WebSocket URL for the hosted origin (RFC-029). `?token=` remains local-peer only.
-5. `/health` on `:8787` stays unauthenticated and CORS-visible. It returns version and name, not the token, not paths, not profiles. The serve listener does not offer it without the identity header.
+5. `/health` on `:6996` stays unauthenticated and CORS-visible. It returns version and name, not the token, not paths, not profiles. The serve listener does not offer it without the identity header.
 6. Certificate Transparency will list the tailnet machine name once HTTPS is enabled. The operator renames the machine first if the current name is sensitive (Tailscale HTTPS doc).
 7. DNS rebinding against `/setup` is unchanged: `isTrustedLocalPageRequest` requires a loopback peer, a Host header that names this machine, and no foreign `Origin`. The hosted origin fails that check. Phase 2 does not mount those routes on the serve listener anyway.
 8. XSS residual risk is accepted for the fund slice and written down on `/docs/`: a person who can change the production bundle, or inject script into it, can drive the gateway of anyone who has pasted a token and granted local-network access. Mitigation is review before merge to `main`, CSP, and the operator clearing the token (the Settings control already exists) on a machine they no longer trust. Per-device tokens, so one browser can be revoked without rotating the phone, are a follow-up.
@@ -204,7 +204,7 @@ The tester is a different person from the implementer. Each phase is accepted on
 ### Phase 1
 
 - [ ] Fresh Chrome profile, version recorded (need the WebSocket `targetAddressSpace` behavior from the Chrome 154 notes). Open `https://clankerspanker.tech/`. The document URL stays on that origin (no redirect to localhost, GitHub, or a `vercel.app` host).
-- [ ] Gateway running on the same machine with `bindHost: "auto"`. Paste `http://127.0.0.1:8787` and the token from `http://127.0.0.1:8787/setup`. Chrome's loopback permission is granted. Session list loads. Compose a no-op task. The live pill turns live (WebSocket ticket). Deny the permission in a second profile and confirm the page cannot read the gateway.
+- [ ] Gateway running on the same machine with `bindHost: "auto"`. Paste `http://127.0.0.1:6996` and the token from `http://127.0.0.1:6996/setup`. Chrome's loopback permission is granted. Session list loads. Compose a no-op task. The live pill turns live (WebSocket ticket). Deny the permission in a second profile and confirm the page cannot read the gateway.
 - [ ] DevTools: API and WebSocket targets are `127.0.0.1`, not `clankerspanker.tech`. No request URL contains the host token (`?ticket=` is fine).
 - [ ] `/download/` and `/docs/` return 200 on the production origin. Firefox or Safari, if tried, is recorded. Failure there to reach loopback is expected until that browser documents an equivalent; the fallback sentence on `/download/` is what the tester follows, and it must be a navigation the user chooses, not a redirect.
 - [ ] README and the site's own nav point at `https://clankerspanker.tech` as the primary site.
@@ -212,10 +212,10 @@ The tester is a different person from the implementer. Each phase is accepted on
 
 ### Phase 2
 
-- [x] Vitest (`host/src/tailscale-serve.test.ts`, `host/web/gateway-client.test.js`): serve listener without `Tailscale-User-Login` is 403 on `/health`, `/profiles?admin=1`, `/setup`, `/connect.json`. With the header, `/profiles?admin=1` returns `admin: false` and no `env`. Direct loopback to `8787` without the header still gets admin and still serves `/setup`. A forged `Tailscale-User-Login` on a direct `:8787` request does not grant admin (header present means not local).
+- [x] Vitest (`host/src/tailscale-serve.test.ts`, `host/web/gateway-client.test.js`): serve listener without `Tailscale-User-Login` is 403 on `/health`, `/profiles?admin=1`, `/setup`, `/connect.json`. With the header, `/profiles?admin=1` returns `admin: false` and no `env`. Direct loopback to `6996` without the header still gets admin and still serves `/setup`. A forged `Tailscale-User-Login` on a direct `:6996` request does not grant admin (header present means not local).
 - [ ] Tester, second device on the tailnet: `tailscale serve` aimed at `serveBindPort`. Host URL in the page is `https://<node>.<tailnet>.ts.net`. Sessions load after the Chrome local-network prompt. Profiles admin is locked. `/setup` on that `ts.net` origin is 403.
 - [ ] Tester confirms Funnel is not serving that port (serve status shows tailnet-only). A request to the serve port with the header removed is 403.
-- [ ] Mac app or Electron against `http://127.0.0.1:8787` still lists sessions and still opens local profile admin. Phone over the Tailscale IP (not the serve URL) still works with its existing token.
+- [ ] Mac app or Electron against `http://127.0.0.1:6996` still lists sessions and still opens local profile admin. Phone over the Tailscale IP (not the serve URL) still works with its existing token.
 - [ ] `make check` green. OpenAPI updated only if a route was added; a new listen port is config, documented in `host/README.md`.
 
 ### Phase 3

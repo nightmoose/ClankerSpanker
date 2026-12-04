@@ -118,19 +118,19 @@ describe("phone approval channel", () => {
     const open = claudeChildEnv({
       sandbox: false,
       dispatchSessionId: "s",
-      hostBaseUrl: "http://127.0.0.1:8787",
+      hostBaseUrl: "http://127.0.0.1:6996",
       hostToken: "host-token-value",
       profileEnv: { PROFILE_ONLY: "yes" },
     });
     expect(open.CLAUDE_DISPATCH_TOKEN).toBe("host-token-value");
     expect(open.CLAUDE_DISPATCH_SESSION_ID).toBe("s");
-    expect(open.CLAUDE_DISPATCH_HOST).toBe("http://127.0.0.1:8787");
+    expect(open.CLAUDE_DISPATCH_HOST).toBe("http://127.0.0.1:6996");
     expect(open.PROFILE_ONLY).toBe("yes");
 
     const jailed = claudeChildEnv({
       sandbox: true,
       dispatchSessionId: "s",
-      hostBaseUrl: "http://127.0.0.1:8787",
+      hostBaseUrl: "http://127.0.0.1:6996",
       hostToken: "host-token-value",
       profileEnv: { PROFILE_ONLY: "yes", CLAUDE_DISPATCH_TOKEN: "host-token-value" },
     });

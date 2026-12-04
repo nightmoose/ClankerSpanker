@@ -37,21 +37,21 @@ describe("loopback fetch and websocket options", () => {
   });
 
   it("sets targetAddressSpace only for loopback URLs", () => {
-    expect(loopbackFetchInit("http://127.0.0.1:8787/sessions")).toEqual({
+    expect(loopbackFetchInit("http://127.0.0.1:6996/sessions")).toEqual({
       targetAddressSpace: "loopback",
       mode: "cors",
     });
-    expect(loopbackFetchInit("http://localhost:8787/sessions")).toEqual({
+    expect(loopbackFetchInit("http://localhost:6996/sessions")).toEqual({
       targetAddressSpace: "loopback",
       mode: "cors",
     });
-    expect(loopbackFetchInit("http://[::1]:8787/sessions")).toEqual({
+    expect(loopbackFetchInit("http://[::1]:6996/sessions")).toEqual({
       targetAddressSpace: "loopback",
       mode: "cors",
     });
     expect(loopbackFetchInit("https://node.tailnet.ts.net/sessions")).toEqual({});
-    expect(loopbackFetchInit("http://100.64.0.10:8787/sessions")).toEqual({});
-    expect(websocketOptions("http://127.0.0.1:8787")).toEqual({ targetAddressSpace: "loopback" });
+    expect(loopbackFetchInit("http://100.64.0.10:6996/sessions")).toEqual({});
+    expect(websocketOptions("http://127.0.0.1:6996")).toEqual({ targetAddressSpace: "loopback" });
     expect(websocketOptions("https://node.tailnet.ts.net")).toBeNull();
   });
 });
@@ -135,10 +135,10 @@ describe("WebSocket options bag", () => {
     const calls = [];
     const WS = rejectingSocket(calls);
     const bag = { targetAddressSpace: "loopback" };
-    const first = openWebSocket("ws://127.0.0.1:8787/ws", bag, WS);
-    const second = openWebSocket("ws://127.0.0.1:8787/ws", bag, WS);
-    expect(first.url).toBe("ws://127.0.0.1:8787/ws");
-    expect(second.url).toBe("ws://127.0.0.1:8787/ws");
+    const first = openWebSocket("ws://127.0.0.1:6996/ws", bag, WS);
+    const second = openWebSocket("ws://127.0.0.1:6996/ws", bag, WS);
+    expect(first.url).toBe("ws://127.0.0.1:6996/ws");
+    expect(second.url).toBe("ws://127.0.0.1:6996/ws");
     // First open: bag throws, then a plain socket. Second open skips the bag.
     expect(calls).toEqual([bag, undefined, undefined]);
   });
@@ -148,8 +148,8 @@ describe("WebSocket options bag", () => {
     const calls = [];
     const WS = acceptingSocket(calls);
     const bag = { targetAddressSpace: "loopback" };
-    openWebSocket("ws://127.0.0.1:8787/ws", bag, WS);
-    openWebSocket("ws://127.0.0.1:8787/ws", bag, WS);
+    openWebSocket("ws://127.0.0.1:6996/ws", bag, WS);
+    openWebSocket("ws://127.0.0.1:6996/ws", bag, WS);
     expect(calls).toEqual([bag, bag]);
   });
 
@@ -170,7 +170,7 @@ describe("default gateway URL", () => {
     expect(defaultGatewayURL({ hostname: "clankerspanker.tech", stored: "" })).toBe(LOOPBACK_GATEWAY);
     expect(defaultGatewayURL({ hostname: "www.clankerspanker.tech", stored: "" })).toBe(LOOPBACK_GATEWAY);
     expect(defaultGatewayURL({ hostname: "127.0.0.1", stored: "" })).toBe("");
-    expect(gatewayTerminalURL("http://127.0.0.1:8787")).toBe("http://127.0.0.1:8787/app/terminal.html");
+    expect(gatewayTerminalURL("http://127.0.0.1:6996")).toBe("http://127.0.0.1:6996/app/terminal.html");
     expect(gatewayTerminalURL("http://127.0.0.1:9999/")).toBe("http://127.0.0.1:9999/app/terminal.html");
     expect(productSiteKind("clankerspanker.tech.evil.example")).toBeNull();
   });
@@ -194,7 +194,7 @@ describe("tailnet serve URL (RFC-058 phase 2)", () => {
   it("normalizes what the Host URL field accepts", () => {
     expect(normalizeHostURL(" https://node.tailnet.ts.net/ ")).toBe(TS);
     expect(normalizeHostURL("node.tailnet.ts.net")).toBe(TS);
-    expect(normalizeHostURL("http://127.0.0.1:8787/")).toBe(LOOPBACK_GATEWAY);
+    expect(normalizeHostURL("http://127.0.0.1:6996/")).toBe(LOOPBACK_GATEWAY);
     expect(normalizeHostURL("http://node.tailnet.ts.net")).toBe("http://node.tailnet.ts.net");
     expect(normalizeHostURL("")).toBe("");
   });
@@ -242,10 +242,10 @@ describe("tailnet serve URL (RFC-058 phase 2)", () => {
 describe("hostUpdateAvailable (RFC-059)", () => {
   it("shows on the gateway's own /app/ page, loopback or Tailscale IP", () => {
     expect(
-      hostUpdateAvailable({ pageOrigin: "http://127.0.0.1:8787", baseURL: "http://127.0.0.1:8787", hostname: "127.0.0.1" }),
+      hostUpdateAvailable({ pageOrigin: "http://127.0.0.1:6996", baseURL: "http://127.0.0.1:6996", hostname: "127.0.0.1" }),
     ).toBe(true);
     expect(
-      hostUpdateAvailable({ pageOrigin: "http://100.64.0.10:8787", baseURL: "http://100.64.0.10:8787", hostname: "100.64.0.10" }),
+      hostUpdateAvailable({ pageOrigin: "http://100.64.0.10:6996", baseURL: "http://100.64.0.10:6996", hostname: "100.64.0.10" }),
     ).toBe(true);
   });
 
@@ -265,8 +265,8 @@ describe("hostUpdateAvailable (RFC-059)", () => {
 
   it("hides when the page points at another gateway or the URL is junk", () => {
     expect(
-      hostUpdateAvailable({ pageOrigin: "http://127.0.0.1:8787", baseURL: "http://100.64.0.10:8787", hostname: "127.0.0.1" }),
+      hostUpdateAvailable({ pageOrigin: "http://127.0.0.1:6996", baseURL: "http://100.64.0.10:6996", hostname: "127.0.0.1" }),
     ).toBe(false);
-    expect(hostUpdateAvailable({ pageOrigin: "http://127.0.0.1:8787", baseURL: "", hostname: "127.0.0.1" })).toBe(false);
+    expect(hostUpdateAvailable({ pageOrigin: "http://127.0.0.1:6996", baseURL: "", hostname: "127.0.0.1" })).toBe(false);
   });
 });

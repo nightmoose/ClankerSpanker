@@ -40,7 +40,7 @@
 	  ATS: do NOT set NSAllowsLocalNetworking alongside NSAllowsArbitraryLoads.
 	  On iOS 10+, if NSAllowsLocalNetworking is present, NSAllowsArbitraryLoads is
 	  ignored — and Tailscale 100.64/10 is NOT treated as "local", so cleartext to
-	  http://100.x.x.x:8787 is blocked (CFNetwork -1022). Only arbitrary loads.
+	  http://100.x.x.x:6996 is blocked (CFNetwork -1022). Only arbitrary loads.
 	-->
 	<key>NSAppTransportSecurity</key>
 	<dict>

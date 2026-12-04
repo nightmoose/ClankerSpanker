@@ -44,7 +44,7 @@ export function tailscaleUserLogin(headers: IncomingHttpHeaders): string | undef
  * `?token=`). A loopback peer is not enough: if `Tailscale-User-Login` is
  * present, the request came through (or claims to come through) Serve, which
  * means a tailnet caller, not the host. Applies on every listener, so a
- * forged header on a direct `:8787` request only loses privileges.
+ * forged header on a direct `:6996` request only loses privileges.
  */
 export function isLocalMachineRequest(req: {
   headers: IncomingHttpHeaders;

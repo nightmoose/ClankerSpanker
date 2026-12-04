@@ -665,7 +665,7 @@ import { readFileSync } from "fs";
 import { createConnection } from "net";
 
 const sessionId = process.env.CLAUDE_DISPATCH_SESSION_ID;
-const host = (process.env.CLAUDE_DISPATCH_HOST || "http://127.0.0.1:8787").replace(/\\/$/, "");
+const host = (process.env.CLAUDE_DISPATCH_HOST || "http://127.0.0.1:6996").replace(/\\/$/, "");
 const token = process.env.CLAUDE_DISPATCH_TOKEN || "";
 const approvalSock = process.argv[2] || "";
 

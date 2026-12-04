@@ -27,19 +27,19 @@
 cd ClankerSpanker/host
 npm install &amp;&amp; npm run build &amp;&amp; npm start</code></pre>
     <p>Run it in the background from the repo with <code>./scripts/install-service.sh</code> (macOS launchd, or Linux <code>systemd --user</code>).</p>
-    <p>The gateway listens on loopback and this machine's Tailscale addresses. Do not publish port 8787 on the public internet. The default port is 8787; change it with <code>bindPort</code> in <code>~/.grok-dispatch/config.json</code>.</p>
+    <p>The gateway listens on loopback and this machine's Tailscale addresses. Do not publish port 6996 on the public internet. The default port is 6996; change it with <code>bindPort</code> in <code>~/.grok-dispatch/config.json</code>.</p>
 
     <h2>Connect this page</h2>
     <ol>
-      <li>On the computer running the gateway, open <a href="http://127.0.0.1:8787/setup">http://127.0.0.1:8787/setup</a> and copy the host token. That page only answers on the host machine.</li>
+      <li>On the computer running the gateway, open <a href="http://127.0.0.1:6996/setup">http://127.0.0.1:6996/setup</a> and copy the host token. That page only answers on the host machine.</li>
       <li>In Chrome, open <a href="https://clankerspanker.tech/">https://clankerspanker.tech/</a>.</li>
-      <li>In Settings, leave Host URL as <code>http://127.0.0.1:8787</code> (or the port you set) and paste the token. For a gateway on another machine, see <a href="#tailnet">the tailnet steps</a> below.</li>
+      <li>In Settings, leave Host URL as <code>http://127.0.0.1:6996</code> (or the port you set) and paste the token. For a gateway on another machine, see <a href="#tailnet">the tailnet steps</a> below.</li>
       <li>Allow Chrome's loopback permission when it asks. The session list then loads from your gateway, not from this website.</li>
     </ol>
     <p>The token is stored in this browser only. WebSocket updates use a single-use ticket. The token is not placed in the socket URL. A second gateway is added on <a href="/admin/">Admin</a>. Each saved gateway keeps its own token. Clearing one leaves the others.</p>
 
     <div class="callout">
-      <p>Only Chrome can reach a gateway on this computer (<code>http://127.0.0.1</code>) from this site. In Firefox and Safari, connect over your tailnet instead (next section), or on the computer running the gateway open <a href="http://127.0.0.1:8787/app/">http://127.0.0.1:8787/app/</a> yourself. This site does not redirect you there.</p>
+      <p>Only Chrome can reach a gateway on this computer (<code>http://127.0.0.1</code>) from this site. In Firefox and Safari, connect over your tailnet instead (next section), or on the computer running the gateway open <a href="http://127.0.0.1:6996/app/">http://127.0.0.1:6996/app/</a> yourself. This site does not redirect you there.</p>
     </div>
 
     <h2 id="tailnet">Connect from another device, in any browser</h2>
@@ -50,7 +50,7 @@ npm install &amp;&amp; npm run build &amp;&amp; npm start</code></pre>
       <li><strong>Turn on the serve listener.</strong> In <code>~/.grok-dispatch/config.json</code> on the gateway machine, add a port that is not <code>bindPort</code>, then restart the gateway:
         <pre><code>"serveBindPort": 8788</code></pre>
         The gateway then also listens on <code>127.0.0.1:8788</code>, and only there. That port refuses every request that did not come through <code>tailscale serve</code> from a signed-in tailnet user, and it never serves the setup page or the token.</li>
-      <li><strong>Point Serve at that port, not at 8787.</strong>
+      <li><strong>Point Serve at that port, not at 6996.</strong>
         <pre><code>tailscale serve --bg 8788</code></pre>
         It prints the address, <code>https://&lt;machine&gt;.&lt;tailnet&gt;.ts.net</code>.</li>
       <li><strong>Make sure Funnel is off.</strong> Run <code>tailscale serve status</code>. The entry must say <em>tailnet only</em>. If it mentions Funnel, turn Funnel off for that port before you go on. Funnel would put the address on the public internet. The gateway refuses Funnel traffic anyway, but don't rely on that alone.</li>

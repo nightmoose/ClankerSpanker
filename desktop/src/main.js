@@ -107,7 +107,7 @@ function syncTokenFromHostFile() {
   if (!active || active.mode !== "managed") return loadConfig();
   const { config } = readHostConfig();
   if (!config?.hostToken) return loadConfig();
-  const port = config.bindPort || 8787;
+  const port = config.bindPort || 6996;
   updateActiveHostToken(config.hostToken);
   return upsertHost({ id: active.id, hostURL: `http://127.0.0.1:${port}` });
 }
@@ -124,7 +124,7 @@ function connectionFor(host) {
   if (!host) return { hostURL: "", token: "" };
   if (host.mode === "managed") {
     const { config } = readHostConfig();
-    const port = config?.bindPort || 8787;
+    const port = config?.bindPort || 6996;
     return {
       hostURL: `http://127.0.0.1:${port}`,
       token: host.token || config?.hostToken || "",

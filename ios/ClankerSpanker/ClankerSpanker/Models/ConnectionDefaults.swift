@@ -5,10 +5,10 @@ import Foundation
 /// machine (RFC-026), so phones pair by scanning the QR on the host's /setup.
 enum ConnectionDefaults {
     /// Simulator and the Mac app run on the host machine and can use loopback.
-    static let simulatorHostURL = "http://127.0.0.1:8787"
+    static let simulatorHostURL = "http://127.0.0.1:6996"
 
     /// Placeholder for the Host URL field on a phone.
-    static let hostURLPlaceholder = "http://100.x.y.z:8787 (Tailscale)"
+    static let hostURLPlaceholder = "http://100.x.y.z:6996 (Tailscale)"
 
     /// Pre-filled Host URL: loopback where that works, empty on a phone.
     static var suggestedHostURL: String {
@@ -20,5 +20,5 @@ enum ConnectionDefaults {
     }
 
     /// The pairing page, opened on the host machine itself.
-    static let setupPageURL = URL(string: "http://localhost:8787/setup")!
+    static let setupPageURL = URL(string: "http://localhost:6996/setup")!
 }

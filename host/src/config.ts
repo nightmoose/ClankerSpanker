@@ -306,7 +306,7 @@ export function loadConfig(configPath = process.env.GROK_DISPATCH_CONFIG ?? DEFA
       hostId: randomUUID(),
       hostToken: randomBytes(24).toString("hex"),
       bindHost: process.env.GROK_DISPATCH_HOST ?? "auto", // RFC-028: loopback + Tailscale
-      bindPort: Number(process.env.GROK_DISPATCH_PORT ?? 8787),
+      bindPort: Number(process.env.GROK_DISPATCH_PORT ?? 6996),
       grokBinary: findGrokBinary(),
       // Projects start empty on a fresh install; the UI's Import action can
       // opt in to filesystem discoveries via /projects/discover.
@@ -424,7 +424,7 @@ export function loadConfig(configPath = process.env.GROK_DISPATCH_CONFIG ?? DEFA
     hostId: typeof raw.hostId === "string" && raw.hostId.trim() ? raw.hostId : randomUUID(),
     hostToken: raw.hostToken ?? randomBytes(24).toString("hex"),
     bindHost: raw.bindHost ?? "0.0.0.0",
-    bindPort: raw.bindPort ?? 8787,
+    bindPort: raw.bindPort ?? 6996,
     grokBinary: raw.grokBinary ?? findGrokBinary(),
     projects,
     allowCustomPaths: raw.allowCustomPaths ?? true,

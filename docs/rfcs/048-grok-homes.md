@@ -7,8 +7,8 @@
 
 ## Problem
 
-Since RFC-020 the NightMoose profile runs Grok with an isolated
-`GROK_HOME` (`~/.grok-dispatch/grok-homes/nightmoose`), while the Grok TUI
+Since RFC-020 the Grok profile runs Grok with an isolated
+`GROK_HOME` (`~/.grok-dispatch/grok-homes/grok`), while the Grok TUI
 keeps using `~/.grok`. The host imported disk sessions from `~/.grok` only,
 attached every import to the default Grok profile, and resumed them with
 that profile's isolated home — where the session doesn't exist. Sessions
@@ -30,7 +30,7 @@ started in the isolated home were never imported at all.
 
 - [x] `grok-homes.test.ts` (2): home list/labels/dedupe; multi-home scan,
       tagging, newest-wins.
-- [x] Live: 36 `~/.grok` sessions and 14 NightMoose-home sessions tagged;
+- [x] Live: 36 `~/.grok` sessions and 14 Grok-home sessions tagged;
       browser card shows the "~/.grok" chip.
 - [ ] Resume of a `~/.grok` session not exercised live (would post into an
       old conversation).

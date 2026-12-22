@@ -255,22 +255,21 @@ export function seatbeltProfile(opts: {
   return lines.join("\n") + "\n";
 }
 
-function assertSandboxTool(): void {
-  if (process.platform === "linux") {
+export function assertSandboxTool(platform: NodeJS.Platform = process.platform): void {
+  if (platform === "linux") {
     const r = spawnSync("unshare", ["--version"], { encoding: "utf8" });
     if (r.status !== 0) {
       throw new SandboxUnavailableError("unshare is not available; refusing to run this job unsandboxed");
     }
     return;
   }
-  if (process.platform === "darwin") {
-    if (!statExists("/usr/bin/sandbox-exec")) {
-      throw new SandboxUnavailableError("sandbox-exec is not available; refusing to run this job unsandboxed");
-    }
-    return;
+  if (platform === "darwin") {
+    throw new SandboxUnavailableError(
+      "Sandbox mode is currently supported on Linux only (macOS sandbox-exec is deprecated and unstable on recent macOS releases); refusing to run this job unsandboxed. Run without sandbox mode on macOS.",
+    );
   }
   throw new SandboxUnavailableError(
-    `no per-job sandbox on ${process.platform}; refusing to run this job unsandboxed`,
+    `no per-job sandbox on ${platform}; refusing to run this job unsandboxed`,
   );
 }
 
@@ -396,39 +395,6 @@ export function spawnSandboxed(opts: SandboxSpawnOptions): ChildProcess {
   const readOnlyFiles = [...new Set((opts.readOnlyFiles ?? []).map((file) => assertRoFile(file)))];
   const approvalSocket = opts.approvalSocket ? assertApprovalSocket(opts.approvalSocket) : "";
   assertSandboxTool();
-
-  if (process.platform === "darwin") {
-    const work = mkdtempSync(path.join(tmpdir(), "cs-sandbox-"));
-    const profilePath = path.join(work, "seatbelt.sb");
-    writeFileSync(
-      profilePath,
-      seatbeltProfile({
-        cwd,
-        extraDirs,
-        readOnlyDirs: readOnly,
-        secret: real(hostConfigRoot()),
-        approvalSocket: approvalSocket || undefined,
-        readOnlyFiles,
-      }),
-    );
-    const childEnv: NodeJS.ProcessEnv = {
-      ...env,
-      HOME: path.join(work, "home"),
-      TMPDIR: path.join(work, "tmp"),
-      PATH: env.PATH ?? "/usr/bin:/bin",
-    };
-    mkdirSync(childEnv.HOME!, { recursive: true });
-    mkdirSync(childEnv.TMPDIR!, { recursive: true });
-    const child = spawn("sandbox-exec", ["-f", profilePath, "--", bin, ...opts.args], {
-      cwd,
-      env: childEnv,
-      stdio: opts.stdio,
-    });
-    const cleanup = () => rmSync(work, { recursive: true, force: true });
-    child.on("exit", cleanup);
-    child.on("error", cleanup);
-    return child;
-  }
 
   const work = mkdtempSync(path.join(tmpdir(), "cs-sandbox-"));
   const root = path.join(work, "root");

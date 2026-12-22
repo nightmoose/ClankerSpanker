@@ -23,7 +23,7 @@ from `host/src/{acp/session-manager.ts, claude/runner.ts, antigravity/runner.ts,
 
 Consequences today:
 
-- Every Grok profile (nightmoose, any future work profile) shares one
+- Every Grok profile (grok, any future work profile) shares one
   `~/.grok/auth.json`, one `~/.grok/mcp_credentials.json`, one session
   history. Signing a second profile in signs the first one out.
 - Setting `profile.systemPrompt` on an Antigravity profile silently

@@ -46,16 +46,8 @@ export function notifyDesktop(title: string, message: string): void {
     return;
   }
   if (plat === "win32") {
-    const ps = `
-      [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
-      $template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
-      $text = $template.GetElementsByTagName('text')
-      $text.Item(0).AppendChild($template.CreateTextNode(${jsonString(title)})) | Out-Null
-      $text.Item(1).AppendChild($template.CreateTextNode(${jsonString(message)})) | Out-Null
-      $toast = [Windows.UI.Notifications.ToastNotification]::new($template)
-      [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('ClankerSpanker').Show($toast)
-    `.replace(/\n/g, " ");
-    execFile("powershell.exe", ["-NoProfile", "-Command", ps], (err) => {
+    const inv = buildWindowsToastInvocation(title, message);
+    execFile(inv.file, inv.args, { env: inv.env }, (err) => {
       if (err) console.warn("[notify] windows toast failed:", err.message);
     });
     return;
@@ -68,4 +60,37 @@ export const notifyMac = notifyDesktop;
 
 function jsonString(s: string): string {
   return JSON.stringify(s);
+}
+
+/**
+ * Fixed PowerShell toast script: title and message are NEVER interpolated into
+ * PowerShell source (where $(...) or backticks would execute). They are passed
+ * strictly as environment variables and consumed as literal DOM text nodes.
+ */
+const WINDOWS_TOAST_SCRIPT = [
+  "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null",
+  "$template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)",
+  "$text = $template.GetElementsByTagName('text')",
+  "$text.Item(0).AppendChild($template.CreateTextNode([string]$env:CLANKER_NOTIFY_TITLE)) | Out-Null",
+  "$text.Item(1).AppendChild($template.CreateTextNode([string]$env:CLANKER_NOTIFY_BODY)) | Out-Null",
+  "$toast = [Windows.UI.Notifications.ToastNotification]::new($template)",
+  "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('ClankerSpanker').Show($toast)",
+].join("\n");
+
+const WINDOWS_TOAST_ENCODED_COMMAND = Buffer.from(WINDOWS_TOAST_SCRIPT, "utf16le").toString("base64");
+
+export function buildWindowsToastInvocation(
+  title: string,
+  message: string,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
+  return {
+    file: "powershell.exe",
+    args: ["-NoProfile", "-NonInteractive", "-EncodedCommand", WINDOWS_TOAST_ENCODED_COMMAND],
+    env: {
+      ...baseEnv,
+      CLANKER_NOTIFY_TITLE: title,
+      CLANKER_NOTIFY_BODY: message,
+    },
+  };
 }

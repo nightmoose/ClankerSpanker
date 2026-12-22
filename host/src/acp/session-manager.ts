@@ -1533,7 +1533,7 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
-   * Move this chat to another profile (FullScore → Personal, Claude → NightMoose, …).
+   * Move this chat to another profile (Work → Personal, Claude → Grok, …).
    *
    * - **Original** stays on the old profile and is **Archived** (history / audit trail).
    * - **New** Active session under the target profile gets the transcript + handoff.
@@ -2665,13 +2665,13 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
-   * Bot runs are grouped under a human profile chip (NightMoose) but talk to
+   * Bot runs are grouped under a human profile chip (Grok) but talk to
    * HTTP chat APIs. Remap grok-build → grok-4 and fold in any leftover
-   * nightmoose-bot env keys.
+   * example-bot env keys.
    */
   private botBrainProfile(owner: import("../types.js").AgentProfile): import("../types.js").AgentProfile {
     const hidden = this.config.profiles.find(
-      (p) => p.id === "nightmoose-bot" || p.backend === "bot",
+      (p) => p.id === "example-bot" || p.backend === "bot",
     );
     // Keep the owner's backend so the hunter uses that chip's CLI login
     // (grok / claude / agy) — same credentials as Sessions.

@@ -5,15 +5,15 @@ Mechanism: [MCP.md](MCP.md) (RFC-008/009).
 
 `/app/` → Profiles (this Mac) → **Apply catalog defaults** (or chips /
 JSON textarea). HTTP rows then **Sign in**. Do not put Gmail / M365 /
-QuickBooks on NightMoose. NightMoose Grok home can stay blank (RFC-020
-isolates spawn under `~/.grok-dispatch/grok-homes/nightmoose`).
+QuickBooks on Grok. Grok Grok home can stay blank (RFC-020
+isolates spawn under `~/.grok-dispatch/grok-homes/grok`).
 
 Placeholders: replace `YOUR_ADO_ORG`. Tokens belong in that profile’s
 **Environment** field (`${DATABRICKS_TOKEN}`), never in git.
 
 ---
 
-## NightMoose (Grok)
+## Grok (Grok)
 
 ```json
 [
@@ -75,12 +75,12 @@ Optional later: `stripe`, `sentry`, `context7`
 ```
 
 GitHub: `GITHUB_TOKEN` in Environment (this profile’s token, not
-NightMoose’s unless you reuse it). Notion: Sign in (separate OAuth under
-`mcp-oauth/personal/`). Add Gmail/Slack here, not on NightMoose.
+Grok’s unless you reuse it). Notion: Sign in (separate OAuth under
+`mcp-oauth/personal/`). Add Gmail/Slack here, not on Grok.
 
 ---
 
-## FullScore (Claude)
+## Work (Claude)
 
 ```json
 [
@@ -110,7 +110,7 @@ Remote HTTP Sign in for Azure / Azure DevOps fails here: Entra has no
 tool use opens a browser; Azure uses this Mac's `az login`.
 
 Databricks workspace URL, if the vendor HTTP server is used instead of
-npx, is per-customer — keep it in FullScore env, not in this file.
+npx, is per-customer — keep it in Work env, not in this file.
 
 ---
 
@@ -125,7 +125,7 @@ Leave `[]` until Antigravity grows `--mcp-config`.
 | Server | Canonical | Auth |
 |---|---|---|
 | GitHub | `https://api.githubcopilot.com/mcp/` | OAuth |
-| Vercel | `https://mcp.vercel.com` | OAuth (this is what crashed unsigned NightMoose turns) |
+| Vercel | `https://mcp.vercel.com` | OAuth (this is what crashed unsigned Grok turns) |
 | Supabase | `https://mcp.supabase.com/mcp` | OAuth; stdio `@supabase/mcp-server-supabase` if remote flakes |
 | Notion | `https://mcp.notion.com/mcp` | OAuth |
 | Fly.io | `flyctl mcp server` | existing flyctl session |
@@ -137,7 +137,7 @@ Leave `[]` until Antigravity grows `--mcp-config`.
 
 ## Soak
 
-1. Apply catalog on NightMoose, Sign in Vercel, dispatch, tools include Vercel.
-2. FullScore turn on the same host: **no** Vercel tools.
-3. Unsigned Vercel must **not** pop “NightMoose needs to sign in”
+1. Apply catalog on Grok, Sign in Vercel, dispatch, tools include Vercel.
+2. Work turn on the same host: **no** Vercel tools.
+3. Unsigned Vercel must **not** pop “Grok needs to sign in”
    (RFC-012). Prefer Sign in or `enabled: false` over a dead worker.

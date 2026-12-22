@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Thin Keychain wrapper (Smolder-style). Secrets never go in UserDefaults.
+/// Thin Keychain wrapper (minimal). Secrets never go in UserDefaults.
 enum KeychainHelper {
     private static let service = "com.nightmoose.clankerspanker"
 

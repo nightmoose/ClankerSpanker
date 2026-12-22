@@ -13,7 +13,7 @@ function testConfig(dataDir: string): HostConfigFile {
     grokBinary: "/bin/echo",
     projects: [],
     allowCustomPaths: true,
-    profiles: [{ id: "nightmoose", name: "NightMoose", backend: "grok", color: "#22C55E" }],
+    profiles: [{ id: "grok", name: "Grok", backend: "grok", color: "#22C55E" }],
     autoApproveKinds: ["read", "search", "think", "fetch"],
     notifyDesktop: false,
     dataDir,

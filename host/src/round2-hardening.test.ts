@@ -120,9 +120,9 @@ describe("isSafeBashCommand round 2 bypasses", () => {
       expect(isSafeBashCommand(c)).toBe(false);
     });
   }
-  it("still auto-approves ordinary read-only git commands", () => {
+  it("escalates all git commands to phone approval (even read-only ones)", () => {
     for (const c of ["git status", "git diff", "git log --oneline"]) {
-      expect(isSafeBashCommand(c), c).toBe(true);
+      expect(isSafeBashCommand(c), c).toBe(false);
     }
   });
 });

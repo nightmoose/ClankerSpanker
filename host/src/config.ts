@@ -97,11 +97,7 @@ export function normalizeMcpGateway(
 function knownWorkspaceProjects(): ProjectInfo[] {
   const home = homedir();
   const catalog: Array<{ id: string; name: string; path: string }> = [
-    { id: "clankerspanker", name: "ClankerSpanker", path: join(home, "Projects", "GrokDispatch") },
-    { id: "mercenary-ios", name: "Mercenary iOS", path: join(home, "mercenary-ios") },
-    { id: "mercenary", name: "Mercenary", path: join(home, "mercenary") },
-    { id: "bricklayer", name: "Bricklayer", path: join(home, "Projects", "Bricklayer") },
-    { id: "arcadebox", name: "ArcadeBox", path: join(home, "Projects", "ArcadeBox") },
+    { id: "clankerspanker", name: "ClankerSpanker", path: join(home, "Projects", "ClankerSpanker") },
     { id: "projects", name: "Projects", path: join(home, "Projects") },
   ];
   return catalog

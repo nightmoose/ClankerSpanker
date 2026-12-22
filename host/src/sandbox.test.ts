@@ -9,6 +9,8 @@ import { startApprovalBroker } from "./approval-broker.js";
 import { APPROVAL_HOOK_SOURCE } from "./claude/runner.js";
 import {
   LINUX_UNSHARE_ARGS,
+  SandboxUnavailableError,
+  assertSandboxTool,
   SANDBOX_APPROVAL_SOCK,
   explicitChildEnv,
   hostConfigRoot,
@@ -48,6 +50,12 @@ describe("sandbox flag", () => {
       if (previous === undefined) delete process.env.CS_SANDBOX_HOST_ONLY;
       else process.env.CS_SANDBOX_HOST_ONLY = previous;
     }
+  });
+
+  it("fails cleanly on macOS instead of spawning deprecated sandbox-exec", () => {
+    expect(() => assertSandboxTool("darwin")).toThrow(SandboxUnavailableError);
+    expect(() => assertSandboxTool("darwin")).toThrow(/Linux only/i);
+    expect(() => assertSandboxTool("darwin")).toThrow(/unsandboxed/i);
   });
 
   it("does not put --net on the linux jail", () => {

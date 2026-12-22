@@ -66,8 +66,8 @@ out of scope for this RFC.
       buckets; nullable inputs; Grok single-line vs Claude two-line;
       status-only fallbacks ("Grok not signed in").
 - [x] Test-count ratchet: baseline 247 → 261 (14 new).
-- [ ] Manual soak: hover the FullScore chip and see the 5h + weekly
-      reset lines; hover NightMoose and see the single weekly line.
+- [ ] Manual soak: hover the Work chip and see the 5h + weekly
+      reset lines; hover Grok and see the single weekly line.
 - [x] `make check`
 
 ## Rollout

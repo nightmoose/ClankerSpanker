@@ -136,7 +136,7 @@ describe("web_search", () => {
     };
     const out = await tool("web_search").execute(
       { query: "kafka schema registry" },
-      { cwd: tmpCwd(), sessionId: "s", fetchImpl },
+      { cwd: tmpCwd(), sessionId: "s", fetchImpl, dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }] },
     );
     expect(out).toMatch(/Schema Registry/);
     expect(out).toMatch(/confluent\.io/);

@@ -721,7 +721,7 @@ actor APIClient {
         return try await post("/sessions/\(sessionId)/title", body: Body(title: title), host: host)
     }
 
-    /// Move a chat to another agent profile (FullScore → Personal, Claude → NightMoose, …).
+    /// Move a chat to another agent profile (Work → Personal, Claude → Grok, …).
     func transferSession(sessionId: String, profileId: String, host: HostEndpoint) async throws -> SessionDetail {
         struct Body: Codable { var profileId: String }
         return try await post(

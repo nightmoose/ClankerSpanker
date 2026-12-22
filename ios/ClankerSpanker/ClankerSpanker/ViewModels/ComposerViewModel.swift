@@ -64,7 +64,7 @@ final class ComposerViewModel: ObservableObject {
         // Always mirror the Sessions chip selection so Claude profiles aren't lost.
         syncProfileSelection(from: appState)
         guard let bound = currentBound(appState: appState) else {
-            errorMessage = "No profile selected — pick FullScore / Astro / NightMoose on Sessions"
+            errorMessage = "No profile selected — pick Personal / Work / Grok on Sessions"
             return
         }
         do {
@@ -264,7 +264,7 @@ final class ComposerViewModel: ObservableObject {
         // Prefer the Sessions chip (appState) so profile is never "stuck" on Grok.
         syncProfileSelection(from: appState)
         guard let bound = currentBound(appState: appState) else {
-            errorMessage = "Pick an agent profile (FullScore, Astro, NightMoose, …)"
+            errorMessage = "Pick an agent profile (Personal, Work, Grok, …)"
             return nil
         }
 

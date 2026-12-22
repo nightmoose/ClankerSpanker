@@ -5,7 +5,7 @@
 **Branch:** nightly-maintenance-2026-09-16-rfc020-mcp-catalog-apply
 **Severity:** P1 — RFC-008/009/013 shipped the mechanism and paste map;
 every live profile still has `mcpServers: null`, the `/app/` editor
-has no catalog chips, and NightMoose Grok ACP still inherits the
+has no catalog chips, and Grok Grok ACP still inherits the
 unsigned Claude **Vercel plugin MCP** that kills workers
 
 ---
@@ -14,20 +14,20 @@ unsigned Claude **Vercel plugin MCP** that kills workers
 
 Operators still cannot finish “who pays for which connector”:
 
-- Host config NightMoose / Personal / FullScore / Gemini all have
+- Host config Grok / Personal / Work / Gemini all have
   `mcpServers: null`. RFC-013 left assignment as a manual paste.
 - `/app/` Profiles is a JSON textarea. No `GET /mcp/catalog`, no
   “+ Vercel” chips, no “apply this profile’s defaults”.
 - `grokHome` is accepted on POST/PATCH but **not shown** in the editor.
-  NightMoose has none set.
+  Grok has none set.
 - Isolation is worse than RFC-013 assumed. `grok mcp list` is empty,
   yet `grok inspect` loads `plugin: vercel` from
   `~/.claude/plugins` (`enabledPlugins` in `~/.claude/settings.json`).
   `GROK_CLAUDE_MCPS_ENABLED=false` does **not** drop plugin MCP.
-  Unsigned `https://mcp.vercel.com` still AuthRequired-kills NightMoose
+  Unsigned `https://mcp.vercel.com` still AuthRequired-kills Grok
   turns (RFC-012 papered the login modal; the worker still dies).
 
-Until spawn isolation is real, pasting NightMoose’s catalog (which
+Until spawn isolation is real, pasting Grok’s catalog (which
 *includes* Vercel, with our OAuth) races the Claude plugin’s unsigned
 copy.
 
@@ -48,7 +48,7 @@ copy.
    operator-readable copy; vitest keeps the fenced JSON in sync with
    the module.
 2. **`GET /mcp/catalog`** — host token, no secrets. Returns servers +
-   `assignments` by profile id (`nightmoose`, `personal`, `fullscore`,
+   `assignments` by profile id (`grok`, `personal`, `work`,
    `gemini`).
 3. **`POST /profiles/:id/mcp/apply-catalog`** — this machine only.
    Merges that profile’s default servers by `name` (existing rows win
@@ -65,7 +65,7 @@ copy.
      catalog/plugin ids (at least `vercel`) so Claude plugin MCP is
      not inherited.
    - `auth.json` symlink (copy fallback) to `~/.grok/auth.json` so
-     NightMoose keeps this Mac’s Grok login.
+     Grok keeps this Mac’s Grok login.
    Do not overwrite an existing `config.toml`. Explicit `grokHome`
    pointing at `~/.grok` is the operator’s choice and is **not**
    rewritten.
@@ -76,8 +76,8 @@ not the Claude Vercel plugin.
 ## Testing
 
 - [x] Catalog module ids match `docs/MCP-CATALOG.md` fences
-- [x] `applyCatalogDefaults` NightMoose vs FullScore vs Personal
-      (no Vercel on FullScore, no Databricks on NightMoose)
+- [x] `applyCatalogDefaults` Grok vs Work vs Personal
+      (no Vercel on Work, no Databricks on Grok)
 - [x] Merge keeps an existing same-name row; `replace: true` does not
 - [x] Isolated grok home writes `config.toml` + auth symlink; does not
       clobber an existing config
@@ -90,7 +90,7 @@ not the Claude Vercel plugin.
 1. `make check`
 2. Kick LaunchAgent so `host/dist` loads
 3. `/app/` → Profiles (this Mac) → **Apply catalog defaults** on
-   NightMoose / Personal / FullScore → **Sign in** HTTP rows
+   Grok / Personal / Work → **Sign in** HTTP rows
 4. Record the status on the row in `docs/rfcs/README.md` (RFC-000).
 
 ## Follow-ups

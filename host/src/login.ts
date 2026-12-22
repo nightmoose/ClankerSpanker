@@ -179,7 +179,7 @@ function startClaudeLogin(profile: AgentProfile, email?: string): LoginStartResu
 
 /**
  * MCP connector (Vercel, Gmail, …) wants its own OAuth. This is not
- * NightMoose / Claude / Grok CLI login. Matching a bare "oauth" substring
+ * Claude / Grok CLI login. Matching a bare "oauth" substring
  * here is what made the Sign-in alert fire on every follow-up.
  */
 export function isMcpOAuthRequiredMessage(msg: string | undefined | null): boolean {

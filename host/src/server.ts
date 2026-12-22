@@ -173,7 +173,7 @@ export function startServer(config: HostConfigFile, manager: SessionManager, bot
       }
       console.error("[http]", err);
       if (!res.headersSent) {
-        json(res, 500, { error: err instanceof Error ? err.message : String(err) });
+        json(res, 500, { error: "Internal server error" });
       }
     }
   };
@@ -923,7 +923,8 @@ async function handleHttp(
       res.end(bytes);
     } catch (err) {
       if (err instanceof BodyTooLargeError) throw err;
-      json(res, 500, { error: err instanceof Error ? err.message : String(err) });
+      console.error("[http]", err);
+      json(res, 500, { error: "Internal server error" });
     }
     return;
   }
@@ -1586,8 +1587,8 @@ async function handleHttp(
       // session imported from disk) have no projectId — derive it for display.
       if (!summary.projectId) summary.projectId = inferProjectId(config.projects ?? [], s.cwd);
       // Backfill profile fields for older sessions — only when exactly one profile
-      // matches the backend. With Personal + FullScore both Claude, do NOT invent
-      // a profileId (that was dumping every Claude chat onto FullScore).
+      // matches the backend. With Personal + Work both Claude, do NOT invent
+      // a profileId (that was dumping every Claude chat onto Work).
       if (!summary.profileId) {
         const backend = s.backend ?? "grok";
         const profiles = publicProfiles(config);
@@ -2292,7 +2293,7 @@ async function handleHttp(
     return;
   }
 
-  // POST /sessions/:id/transfer — move chat to another profile (FullScore → Personal, …)
+  // POST /sessions/:id/transfer — move chat to another profile (Work → Personal, …)
   const transferMatch = /^\/sessions\/([^/]+)\/transfer$/.exec(path);
   if (method === "POST" && transferMatch) {
     const id = decodeURIComponent(transferMatch[1]!);
@@ -2465,7 +2466,8 @@ async function handleHttp(
       json(res, result.error && !result.sent ? 400 : 200, result);
     } catch (err) {
       if (err instanceof BodyTooLargeError) throw err;
-      json(res, 500, { error: err instanceof Error ? err.message : String(err) });
+      console.error("[http]", err);
+      json(res, 500, { error: "Internal server error" });
     }
     return;
   }

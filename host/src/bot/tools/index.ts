@@ -1,15 +1,21 @@
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
+import { lookup as dnsLookupDefault } from "node:dns/promises";
+import { isIP } from "node:net";
 import type { ToolSpec } from "../protocol.js";
 import type { FetchLike } from "../protocol.js";
 import { isToolOnAllowlist } from "../../profiles.js";
 import { assertOutboxPath, OUTBOX_DIR, resolveUnderCwd } from "./paths.js";
 
+export type DnsLookupFn = (hostname: string) => Promise<Array<{ address: string; family: number }>>;
+
 export interface ToolContext {
   cwd: string;
   sessionId: string;
   fetchImpl: FetchLike;
+  /** Optional injectable DNS lookup for deterministic SSRF tests. */
+  dnsLookup?: DnsLookupFn;
   /** RFC-070. Network tools refuse when this is true. */
   sandbox?: boolean;
 }
@@ -212,7 +218,7 @@ const webFetchTool: BotTool = {
   async execute(args, ctx) {
     if (ctx.sandbox === true) throw new Error("web_fetch is off for a sandboxed job");
     const url = requireString(args, "url");
-    const res = await publicFetch(ctx.fetchImpl, url);
+    const res = await publicFetch(ctx.fetchImpl, url, 0, ctx.dnsLookup);
     const buf = Buffer.from(await res.arrayBuffer());
     const sliced = buf.length > FETCH_CAP ? buf.subarray(0, FETCH_CAP) : buf;
     const ctype = res.headers.get("content-type") ?? "";
@@ -243,13 +249,13 @@ const webSearchTool: BotTool = {
     const query = requireString(args, "query");
     const sections: string[] = [];
     try {
-      const hn = await searchHackerNews(ctx.fetchImpl, query);
+      const hn = await searchHackerNews(ctx.fetchImpl, query, ctx.dnsLookup);
       if (hn) sections.push(hn);
     } catch (err) {
       sections.push(`HN search failed: ${err instanceof Error ? err.message : String(err)}`);
     }
     try {
-      const wiki = await searchWikipedia(ctx.fetchImpl, query);
+      const wiki = await searchWikipedia(ctx.fetchImpl, query, ctx.dnsLookup);
       if (wiki) sections.push(wiki);
     } catch (err) {
       sections.push(`Wikipedia search failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -431,9 +437,173 @@ function walk(root: string, cwd: string, visit: (file: string) => boolean): void
   }
 }
 
-const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.|0\.0\.0\.0|\[::1\]|::1)/i;
+const BLOCKED_HOSTNAMES = new Set([
+  "localhost",
+  "localhost.localdomain",
+  "ip6-localhost",
+  "ip6-loopback",
+  "metadata.google.internal",
+  "metadata.goog",
+]);
 
-export function assertPublicHttpUrl(raw: string): URL {
+function parseIpv4Octets(ip: string): [number, number, number, number] | null {
+  const parts = ip.split(".");
+  if (parts.length !== 4) return null;
+  const nums: number[] = [];
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null;
+    const n = Number(p);
+    if (n < 0 || n > 255) return null;
+    nums.push(n);
+  }
+  return nums as [number, number, number, number];
+}
+
+function parseSingleIpv4Part(part: string): number | null {
+  if (!part) return null;
+  if (/^0x[0-9a-f]+$/i.test(part)) {
+    const v = Number.parseInt(part.slice(2), 16);
+    return Number.isSafeInteger(v) && v >= 0 ? v : null;
+  }
+  if (/^0[0-7]+$/.test(part)) {
+    const v = Number.parseInt(part, 8);
+    return Number.isSafeInteger(v) && v >= 0 ? v : null;
+  }
+  if (/^\d+$/.test(part)) {
+    const v = Number.parseInt(part, 10);
+    return Number.isSafeInteger(v) && v >= 0 ? v : null;
+  }
+  return null;
+}
+
+/**
+ * Parse non-standard IPv4 encodings (decimal integer 2130706433, octal 0177.0.0.1,
+ * hex 0x7f000001, shorthand 127.1 / 127.0.1) into canonical dotted-quad IPv4.
+ */
+export function parseNonStandardIpv4(host: string): string | null {
+  const clean = host.replace(/\.$/, "");
+  if (!clean) return null;
+  const parts = clean.split(".");
+  if (parts.length < 1 || parts.length > 4) return null;
+  const parsed = parts.map(parseSingleIpv4Part);
+  if (parsed.some((n) => n === null)) return null;
+  const nums = parsed as number[];
+  let val: number;
+  if (nums.length === 1) {
+    if (nums[0]! > 0xffffffff) return null;
+    val = nums[0]!;
+  } else if (nums.length === 2) {
+    if (nums[0]! > 0xff || nums[1]! > 0xffffff) return null;
+    val = ((nums[0]! << 24) >>> 0) + nums[1]!;
+  } else if (nums.length === 3) {
+    if (nums[0]! > 0xff || nums[1]! > 0xff || nums[2]! > 0xffff) return null;
+    val = ((nums[0]! << 24) >>> 0) + (nums[1]! << 16) + nums[2]!;
+  } else {
+    if (nums.some((n) => n > 0xff)) return null;
+    val = ((nums[0]! << 24) >>> 0) + (nums[1]! << 16) + (nums[2]! << 8) + nums[3]!;
+  }
+  return [
+    (val >>> 24) & 0xff,
+    (val >>> 16) & 0xff,
+    (val >>> 8) & 0xff,
+    val & 0xff,
+  ].join(".");
+}
+
+function isPrivateIpv4Octets([a, b, c]: [number, number, number, number]): boolean {
+  if (a === 0) return true; // unspecified / "this network"
+  if (a === 10) return true; // RFC1918 private /8
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT / Tailscale /10
+  if (a === 127) return true; // loopback /8
+  if (a === 169 && b === 254) return true; // link-local & cloud metadata /16
+  if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918 private /12
+  if (a === 192 && b === 0 && c === 0) return true; // IETF protocol assignments /24
+  if (a === 192 && b === 0 && c === 2) return true; // TEST-NET-1 /24
+  if (a === 192 && b === 168) return true; // RFC1918 private /16
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmark testing /15
+  if (a === 198 && b === 51 && c === 100) return true; // TEST-NET-2 /24
+  if (a === 203 && b === 0 && c === 113) return true; // TEST-NET-3 /24
+  if (a >= 224) return true; // multicast /4 + reserved & broadcast /4
+  return false;
+}
+
+function expandIpv6(raw: string): number[] | null {
+  // Strip brackets and zone id (%eth0)
+  const ip = raw.replace(/^\[|\]$/g, "").split("%")[0]!.toLowerCase();
+  if (!ip.includes(":")) return null;
+  // Handle trailing IPv4 dotted quad (e.g. ::ffff:127.0.0.1)
+  let work = ip;
+  const lastColon = work.lastIndexOf(":");
+  const tail = work.slice(lastColon + 1);
+  if (tail.includes(".")) {
+    const octets = parseIpv4Octets(tail);
+    if (!octets) return null;
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    work = work.slice(0, lastColon + 1) + hi + ":" + lo;
+  }
+  const halves = work.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  if (halves.length === 1 && left.length !== 8) return null;
+  if (halves.length === 2 && left.length + right.length >= 8) return null;
+  const fill = halves.length === 2 ? new Array<string>(8 - left.length - right.length).fill("0") : [];
+  const full = [...left, ...fill, ...right];
+  if (full.length !== 8) return null;
+  const words: number[] = [];
+  for (const w of full) {
+    if (!/^[0-9a-f]{1,4}$/.test(w)) return null;
+    words.push(Number.parseInt(w, 16));
+  }
+  return words;
+}
+
+/**
+ * True when an IPv4 or IPv6 address is loopback, private, link-local,
+ * metadata, CGNAT, ULA, multicast, unspecified, or IPv4-mapped to any of those.
+ */
+export function isPrivateOrReservedIp(rawIp: string): boolean {
+  const ip = rawIp.trim().replace(/^\[|\]$/g, "").split("%")[0]!;
+  const v4 = parseIpv4Octets(ip);
+  if (v4) return isPrivateIpv4Octets(v4);
+  const v6 = expandIpv6(ip);
+  if (!v6) return true; // fail closed on unparseable IP
+  const allZero = v6.every((w) => w === 0);
+  if (allZero) return true; // ::/128
+  const isLoopback = v6.slice(0, 7).every((w) => w === 0) && v6[7] === 1;
+  if (isLoopback) return true; // ::1/128
+  // IPv4-mapped ::ffff:0:0/96
+  if (v6.slice(0, 5).every((w) => w === 0) && v6[5] === 0xffff) {
+    return isPrivateIpv4Octets([v6[6]! >> 8, v6[6]! & 0xff, v6[7]! >> 8, v6[7]! & 0xff]);
+  }
+  // IPv4-compatible ::/96 (deprecated, still block private/loopback embedded IPv4)
+  if (v6.slice(0, 6).every((w) => w === 0)) {
+    return isPrivateIpv4Octets([v6[6]! >> 8, v6[6]! & 0xff, v6[7]! >> 8, v6[7]! & 0xff]);
+  }
+  // NAT64 well-known prefix 64:ff9b::/96
+  if (v6[0] === 0x0064 && v6[1] === 0xff9b && v6.slice(2, 6).every((w) => w === 0)) {
+    return isPrivateIpv4Octets([v6[6]! >> 8, v6[6]! & 0xff, v6[7]! >> 8, v6[7]! & 0xff]);
+  }
+  // 6to4 2002::/16 (embedded IPv4 in words 1..2)
+  if (v6[0] === 0x2002) {
+    return isPrivateIpv4Octets([v6[1]! >> 8, v6[1]! & 0xff, v6[2]! >> 8, v6[2]! & 0xff]);
+  }
+  if ((v6[0]! & 0xfe00) === 0xfc00) return true; // fc00::/7 (ULA)
+  if ((v6[0]! & 0xffc0) === 0xfe80) return true; // fe80::/10 (link-local)
+  if ((v6[0]! & 0xffc0) === 0xfec0) return true; // fec0::/10 (site-local)
+  if ((v6[0]! & 0xff00) === 0xff00) return true; // ff00::/8 (multicast)
+  if (v6[0] === 0x2001 && v6[1] === 0x0db8) return true; // 2001:db8::/32 (documentation)
+  return false;
+}
+
+const defaultDnsLookup: DnsLookupFn = async (hostname) =>
+  dnsLookupDefault(hostname, { all: true, verbatim: true });
+
+export async function assertPublicHttpUrl(
+  raw: string,
+  lookup: DnsLookupFn = defaultDnsLookup,
+): Promise<URL> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -443,15 +613,59 @@ export function assertPublicHttpUrl(raw: string): URL {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error(`Only http(s) URLs are allowed (got ${url.protocol})`);
   }
-  if (PRIVATE_HOST.test(url.hostname) || url.hostname === "0.0.0.0") {
+  const rawHost = url.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
+  if (!rawHost) {
+    throw new Error(`Invalid URL host: ${raw}`);
+  }
+  if (
+    BLOCKED_HOSTNAMES.has(rawHost) ||
+    rawHost.endsWith(".localhost") ||
+    rawHost.endsWith(".local") ||
+    rawHost.endsWith(".internal")
+  ) {
     throw new Error(`Refusing private/loopback URL: ${url.hostname}`);
+  }
+  // Check literal IPv4 / IPv6 and non-standard numeric IPv4 encodings
+  const nonStdV4 = parseNonStandardIpv4(rawHost);
+  if (nonStdV4) {
+    if (isPrivateOrReservedIp(nonStdV4)) {
+      throw new Error(`Refusing private/loopback URL: ${url.hostname}`);
+    }
+    return url;
+  }
+  if (isIP(rawHost) !== 0 || rawHost.includes(":")) {
+    if (isPrivateOrReservedIp(rawHost)) {
+      throw new Error(`Refusing private/loopback URL: ${url.hostname}`);
+    }
+    return url;
+  }
+  // Resolve DNS and validate EVERY returned address (blocks DNS rebinding / private A/AAAA records)
+  let records: Array<{ address: string; family: number }>;
+  try {
+    records = await lookup(rawHost);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(`DNS lookup failed for ${url.hostname}: ${msg}`);
+  }
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error(`DNS lookup returned no addresses for ${url.hostname}`);
+  }
+  for (const rec of records) {
+    if (!rec?.address || isPrivateOrReservedIp(rec.address)) {
+      throw new Error(`Refusing private/loopback resolved IP for ${url.hostname}`);
+    }
   }
   return url;
 }
 
-async function publicFetch(fetchImpl: FetchLike, raw: string, hops = 0): Promise<Response> {
+async function publicFetch(
+  fetchImpl: FetchLike,
+  raw: string,
+  hops = 0,
+  lookup: DnsLookupFn = defaultDnsLookup,
+): Promise<Response> {
   if (hops > 5) throw new Error("Too many redirects");
-  const url = assertPublicHttpUrl(raw);
+  const url = await assertPublicHttpUrl(raw, lookup);
   const res = await fetchImpl(url.href, {
     method: "GET",
     redirect: "manual",
@@ -460,7 +674,7 @@ async function publicFetch(fetchImpl: FetchLike, raw: string, hops = 0): Promise
   if (res.status >= 300 && res.status < 400) {
     const loc = res.headers.get("location");
     if (!loc) throw new Error(`Redirect ${res.status} without Location`);
-    return publicFetch(fetchImpl, new URL(loc, url).href, hops + 1);
+    return publicFetch(fetchImpl, new URL(loc, url).href, hops + 1, lookup);
   }
   return res;
 }
@@ -479,10 +693,10 @@ function stripHtml(html: string): string {
     .slice(0, 24_000);
 }
 
-async function searchHackerNews(fetchImpl: FetchLike, query: string): Promise<string | null> {
+async function searchHackerNews(fetchImpl: FetchLike, query: string, lookup?: DnsLookupFn): Promise<string | null> {
   const url =
     `https://hn.algolia.com/api/v1/search?tags=story&hitsPerPage=8&query=${encodeURIComponent(query)}`;
-  const res = await publicFetch(fetchImpl, url);
+  const res = await publicFetch(fetchImpl, url, 0, lookup);
   const text = (await res.text()).slice(0, FETCH_CAP);
   let parsed: {
     hits?: Array<{
@@ -511,10 +725,10 @@ async function searchHackerNews(fetchImpl: FetchLike, query: string): Promise<st
   return `Hacker News for ${JSON.stringify(query)}:\n${lines.join("\n")}`;
 }
 
-async function searchWikipedia(fetchImpl: FetchLike, query: string): Promise<string | null> {
+async function searchWikipedia(fetchImpl: FetchLike, query: string, lookup?: DnsLookupFn): Promise<string | null> {
   const url =
     `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5&srsearch=${encodeURIComponent(query)}`;
-  const res = await publicFetch(fetchImpl, url);
+  const res = await publicFetch(fetchImpl, url, 0, lookup);
   const text = (await res.text()).slice(0, FETCH_CAP);
   let parsed: { query?: { search?: Array<{ title?: string; snippet?: string; pageid?: number }> } };
   try {

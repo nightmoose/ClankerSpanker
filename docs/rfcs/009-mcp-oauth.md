@@ -17,7 +17,7 @@ servers that speak MCP OAuth (Gmail, Outlook, many SaaS MCPs) still have
 no way to obtain a token: the only hook is a static `Authorization`
 header in the JSON textarea.
 
-NightMoose / Personal / FullScore must each run their own OAuth dance.
+Grok / Personal / Work must each run their own OAuth dance.
 Tokens must not live in `config.json` (admin GET would leak them) and
 must not ride the public profile API.
 

@@ -15,7 +15,7 @@ function config(dir: string): HostConfigFile {
     grokBinary: "grok",
     projects: [],
     allowCustomPaths: true,
-    profiles: [{ id: "nightmoose", name: "NightMoose", backend: "grok", color: "#22C55E" }],
+    profiles: [{ id: "personal", name: "Personal", backend: "claude", color: "#A78BFA" }],
     autoApproveKinds: ["read"],
     notifyDesktop: false,
     dataDir: dir,
@@ -27,21 +27,21 @@ function scratch(): { dataDir: string; configPath: string; checkout: string } {
   return {
     dataDir,
     configPath: join(dataDir, "config.json"),
-    checkout: join(dataDir, "contractgate"),
+    checkout: join(dataDir, "example-workspace"),
   };
 }
 
 describe("seedHunter", () => {
-  it("does not advertise a hunter when this host has no DataContractGate checkout", () => {
+  it("drops an unbound example bot when this host has no usable workspace", () => {
     const { dataDir, configPath, checkout } = scratch();
     const cfg = config(dataDir);
     const store = new BotStore(dataDir);
     store.create({
       id: HUNTER_BOT_ID,
-      name: "DataContractGate Hunter",
+      name: "Repo Triage",
       enabled: false,
-      profileId: "nightmoose",
-      projectId: "contractgate",
+      profileId: "personal",
+      projectId: "example-workspace",
       job: "old",
       interval: "6h",
     });
@@ -49,36 +49,37 @@ describe("seedHunter", () => {
       id: "other-bot",
       name: "Other",
       enabled: false,
-      profileId: "nightmoose",
+      profileId: "personal",
       projectId: "somewhere",
       job: "keep me",
       interval: "1d",
     });
 
-    seedHunter(cfg, store, { contractgateDir: checkout, configPath });
+    seedHunter(cfg, store, { workspaceDir: checkout, configPath });
 
     expect(store.get(HUNTER_BOT_ID)).toBeNull();
     expect(store.get("other-bot")?.job).toBe("keep me");
     expect(cfg.projects).toEqual([]);
   });
 
-  it("creates the project and a paused hunter when the checkout is unregistered", () => {
+  it("creates the example project and a paused Repo Triage bot when the workspace exists", () => {
     const { dataDir, configPath, checkout } = scratch();
     mkdirSync(checkout);
     const cfg = config(dataDir);
     const store = new BotStore(dataDir);
 
-    seedHunter(cfg, store, { contractgateDir: checkout, configPath });
+    seedHunter(cfg, store, { workspaceDir: checkout, configPath });
 
-    expect(cfg.projects.map((p) => p.id)).toEqual(["contractgate"]);
+    expect(cfg.projects.map((p) => p.id)).toEqual(["example-workspace"]);
     expect(cfg.projects[0]?.path).toBe(checkout);
-    const hunter = store.get(HUNTER_BOT_ID);
-    expect(hunter?.projectId).toBe("contractgate");
-    expect(hunter?.enabled).toBe(false);
-    expect(hunter?.profileId).toBe("nightmoose");
+    const bot = store.get(HUNTER_BOT_ID);
+    expect(bot?.name).toBe("Repo Triage");
+    expect(bot?.projectId).toBe("example-workspace");
+    expect(bot?.enabled).toBe(false);
+    expect(bot?.profileId).toBe("personal");
   });
 
-  it("binds the hunter to whichever project already covers the checkout", () => {
+  it("binds the example bot to whichever project already covers the workspace", () => {
     const { dataDir, configPath, checkout } = scratch();
     mkdirSync(checkout);
     const elsewhere = join(dataDir, "elsewhere");
@@ -95,39 +96,39 @@ describe("seedHunter", () => {
     const store = new BotStore(dataDir);
     store.create({
       id: HUNTER_BOT_ID,
-      name: "DataContractGate Hunter",
+      name: "Repo Triage",
       enabled: false,
-      profileId: "nightmoose",
-      projectId: "contractgate",
-      job: "You are DataContractGate Hunter. Do not conclude there is no market because a search tool returned nothing.",
+      profileId: "personal",
+      projectId: "example-workspace",
+      job: "Triage the repo.",
       interval: "6h",
     });
 
-    seedHunter(cfg, store, { contractgateDir: checkout, configPath });
+    seedHunter(cfg, store, { workspaceDir: checkout, configPath });
 
     expect(cfg.projects.map((p) => p.id)).toEqual(["work"]);
     expect(store.get(HUNTER_BOT_ID)?.projectId).toBe("work");
     expect(store.get(HUNTER_BOT_ID)?.enabled).toBe(false);
   });
 
-  it("points a dead contractgate project at the checkout instead of 400ing", () => {
+  it("repoints a dead example-workspace project at the checkout instead of 400ing", () => {
     const { dataDir, configPath, checkout } = scratch();
     mkdirSync(checkout);
     const cfg = config(dataDir);
     cfg.projects = [
       normalizeProject({
-        id: "contractgate",
-        name: "DataContractGate",
+        id: "example-workspace",
+        name: "Example Workspace",
         path: join(dataDir, "missing-checkout"),
       }),
     ];
     const store = new BotStore(dataDir);
     writeFileSync(configPath, "{}\n");
 
-    seedHunter(cfg, store, { contractgateDir: checkout, configPath });
+    seedHunter(cfg, store, { workspaceDir: checkout, configPath });
 
     expect(cfg.projects).toHaveLength(1);
     expect(cfg.projects[0]?.path).toBe(checkout);
-    expect(store.get(HUNTER_BOT_ID)?.projectId).toBe("contractgate");
+    expect(store.get(HUNTER_BOT_ID)?.projectId).toBe("example-workspace");
   });
 });

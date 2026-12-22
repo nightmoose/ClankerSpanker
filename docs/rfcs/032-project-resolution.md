@@ -48,7 +48,7 @@ Measured on 2026-09-25 across 169 sessions:
 ## Testing
 
 - [x] `project-resolve.test.ts`: `~` expansion; longest prefix; sibling
-      prefixes (`mercenary` vs `mercenary-ios`); case-insensitive; ambiguous
+      prefixes (`example-app` vs `example-ios`); case-insensitive; ambiguous
       overlap → none; archived ignored; relative paths flagged; overlap
       warnings; `normalizeProject` expands; `resolveProjectPath` infers.
 - [x] Manual: `/app/` session list shows project names; untagged sessions 63 → 41 (rest: home dir, Bricklayer worktrees, old ArcadeBox path).

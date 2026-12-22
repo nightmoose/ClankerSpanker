@@ -4,7 +4,7 @@ import SwiftUI
 /// A ClankerSpanker host machine (Mac, client laptop, …).
 struct HostEndpoint: Identifiable, Codable, Equatable, Hashable, Sendable {
     var id: UUID
-    /// Friendly label, e.g. "Mac", "FullScore MBP"
+    /// Friendly label, e.g. "Mac", "Work Mac"
     var name: String
     /// e.g. http://100.64.0.10:6996 (Tailscale) or http://127.0.0.1:6996
     var baseURL: String

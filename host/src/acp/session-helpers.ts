@@ -32,18 +32,7 @@ export function expiresInIso(ms: number): string {
 export const SAFE_BASH_COMMANDS: ReadonlySet<string> = new Set([
   "pwd",
   "ls",
-  "git",
   "cat",
-]);
-
-/**
- * Only the three core read-only git subcommands are auto-approved.
- * The subcommand must appear directly after `git` (no pre-subcommand flags).
- */
-export const SAFE_GIT_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  "status",
-  "diff",
-  "log",
 ]);
 
 const UNSAFE_ARG_PATTERNS: ReadonlyArray<RegExp> = [
@@ -219,36 +208,6 @@ export function resolvesInsideProjectCwd(
   return targetNorm === baseNorm || targetNorm.startsWith(baseSep);
 }
 
-function checkGitArgs(
-  rest: string[],
-  cwd: string | undefined,
-  dirs: string[],
-  platform: NodeJS.Platform,
-  from?: string,
-): boolean {
-  const sub = rest[0];
-  if (!sub || sub.startsWith("-") || !SAFE_GIT_SUBCOMMANDS.has(sub)) return false;
-  const args = rest.slice(1);
-  if (args.some((t) => (t.startsWith("-c") && !t.startsWith("--")) || t === "-p")) return false;
-  let afterDashDash = false;
-  for (const t of args) {
-    if (t === "--") {
-      afterDashDash = true;
-      continue;
-    }
-    if (t.startsWith("~") || /\.grok-dispatch/i.test(t) || t.startsWith("/proc")) return false;
-    if (isDotEnvPath(t)) return false;
-    if (afterDashDash || (!t.startsWith("-") && (t.startsWith("/") || t.startsWith(".") || t.includes("/")))) {
-      if (cwd?.trim()) {
-        if (!resolvesInsideProjectCwd(t, cwd, dirs, platform, from)) return false;
-      } else if (t.startsWith("/") || t.startsWith("..")) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 function checkLsArgs(
   rest: string[],
   cwd: string | undefined,
@@ -316,9 +275,10 @@ function shellResolveBase(shellCwd: string | undefined, cwd: string | undefined)
 /**
  * Return true if the given bash command string is safe to auto-approve.
  *
- * Strict by design: only the tiny allowlist (pwd, ls, git status/diff/log,
- * and project-scoped cat) is auto-approved. `grep`/`rg` always go to phone
- * approval. Anything else — shell
+ * Strict by design: only the tiny allowlist (pwd, ls, and project-scoped cat)
+ * is auto-approved. `git` (whose `.git/config` can run arbitrary commands via
+ * core.fsmonitor/core.pager/diff.*.textconv) and `grep`/`rg` always go to
+ * phone approval. Anything else — shell
  * metacharacters, quoting, redirection, .env, /proc, ~, protected dirs, or
  * paths resolving outside cwd — goes to phone approval.
  */
@@ -347,15 +307,6 @@ export function isSafeBashCommand(command: string, opts?: SafeBashOptions): bool
 
   if (head === "pwd") {
     return rest.every((t) => t === "-L" || t === "-P");
-  }
-  if (head === "git") {
-    // git reads the repository of the shell's cwd; that cwd must be inside the project.
-    if (cwd?.trim() && from?.trim() && !resolvesInsideProjectCwd(".", cwd, dirs, platform, from)) return false;
-    if (!cwd?.trim() && from?.trim() && opts?.shellCwd?.trim()) {
-      // no project boundary known: still refuse a shell cwd in a protected dir
-      if (isProcPath(canonicalPath(from)) || dirs.some((d) => pathInsideOrContains(from, d, platform))) return false;
-    }
-    return checkGitArgs(rest, cwd, dirs, platform, from);
   }
   if (head === "ls") {
     return checkLsArgs(rest, cwd, dirs, platform, from);

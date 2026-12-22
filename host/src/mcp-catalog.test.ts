@@ -45,33 +45,33 @@ describe("docs/MCP-CATALOG.md", () => {
     }
   });
 
-  it("keeps payer isolation: NightMoose vs FullScore vs Personal", () => {
-    const [nightmoose, personal, fullscore] = arrays.map(
+  it("keeps payer isolation: Grok vs Work vs Personal", () => {
+    const [grok, personal, work] = arrays.map(
       (block) => normalizeMcpServers(block as Parameters<typeof normalizeMcpServers>[0])!.map((s) => s.name),
     );
-    expect(nightmoose).toEqual(["github", "vercel", "supabase", "notion", "fly"]);
+    expect(grok).toEqual(["github", "vercel", "supabase", "notion", "fly"]);
     expect(personal).toEqual(["github", "notion"]);
-    expect(fullscore).toEqual(["databricks", "azure-devops", "azure"]);
-    expect(nightmoose).not.toContain("gmail");
-    expect(nightmoose).not.toContain("databricks");
-    expect(fullscore).not.toContain("vercel");
+    expect(work).toEqual(["databricks", "azure-devops", "azure"]);
+    expect(grok).not.toContain("gmail");
+    expect(grok).not.toContain("databricks");
+    expect(work).not.toContain("vercel");
   });
 
   it("fenced profile arrays match the TypeScript catalog assignments", () => {
-    const [nightmoose, personal, fullscore] = arrays.map(
+    const [grok, personal, work] = arrays.map(
       (block) => normalizeMcpServers(block as Parameters<typeof normalizeMcpServers>[0])!.map((s) => s.name),
     );
-    expect(nightmoose).toEqual([...MCP_CATALOG_ASSIGNMENTS.nightmoose!]);
+    expect(grok).toEqual([...MCP_CATALOG_ASSIGNMENTS.grok!]);
     expect(personal).toEqual([...MCP_CATALOG_ASSIGNMENTS.personal!]);
-    expect(fullscore).toEqual([...MCP_CATALOG_ASSIGNMENTS.fullscore!]);
+    expect(work).toEqual([...MCP_CATALOG_ASSIGNMENTS.work!]);
   });
 });
 
 describe("applyCatalogDefaults", () => {
-  it("assigns NightMoose / Personal / FullScore without leaking payers", () => {
-    const nm = applyCatalogDefaults("nightmoose")!.map((s) => s.name);
+  it("assigns Grok / Personal / Work without leaking payers", () => {
+    const nm = applyCatalogDefaults("grok")!.map((s) => s.name);
     const personal = applyCatalogDefaults("personal")!.map((s) => s.name);
-    const full = applyCatalogDefaults("fullscore")!.map((s) => s.name);
+    const full = applyCatalogDefaults("work")!.map((s) => s.name);
     expect(nm).toEqual(["github", "vercel", "supabase", "notion", "fly"]);
     expect(personal).toEqual(["github", "notion"]);
     expect(full).toEqual(["databricks", "azure-devops", "azure"]);
@@ -108,7 +108,7 @@ describe("applyCatalogDefaults", () => {
 
   it("public catalog has no secrets", () => {
     const pub = publicMcpCatalog();
-    expect(pub.assignments.nightmoose).toContain("vercel");
+    expect(pub.assignments.grok).toContain("vercel");
     const github = pub.servers.find((s) => s.id === "github");
     expect(github?.headers?.Authorization).toBe("Bearer ${GITHUB_TOKEN}");
     for (const s of pub.servers) {

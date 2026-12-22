@@ -135,7 +135,7 @@ struct ProjectInfo: Codable, Identifiable, Hashable, Sendable {
     var isArchived: Bool { archived == true }
 }
 
-/// Concurrent agent account (FullScore / Astro / NightMoose …) — colored nav segment.
+/// Concurrent agent account (Personal / Work / Grok …) — colored nav segment.
 struct AgentProfile: Codable, Identifiable, Hashable, Sendable {
     let id: String
     var name: String
@@ -152,9 +152,9 @@ struct AgentProfile: Codable, Identifiable, Hashable, Sendable {
     var isGrok: Bool { backend == "grok" }
     var isAntigravity: Bool { backend == "antigravity" || backend == "agy" || backend == "gemini" }
     var isBot: Bool { backend == "bot" }
-    /// Extra brain chip we used to show — hunter runs now live under NightMoose.
+    /// Extra brain chip we used to show — hunter runs now live under Grok.
     var isHiddenChip: Bool {
-        isBot || id == "nightmoose-bot"
+        isBot || id == "example-bot"
     }
     /// Backends that are headless CLIs (not Grok ACP).
     var isCliBackend: Bool { isClaude || isAntigravity }

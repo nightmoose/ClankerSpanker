@@ -120,8 +120,8 @@ describe("toolAllowlist Read, Grep cannot fire Write (RFC-006)", () => {
       allowCustomPaths: true,
       profiles: [
         {
-          id: "fullscore",
-          name: "FullScore",
+          id: "work",
+          name: "Work",
           backend: "claude",
           color: "#F97316",
           toolAllowlist: ALLOW,
@@ -140,8 +140,8 @@ describe("toolAllowlist Read, Grep cannot fire Write (RFC-006)", () => {
       prompt: "fix it",
       cwd,
       model: "claude",
-      profileId: "fullscore",
-      profileName: "FullScore",
+      profileId: "work",
+      profileName: "Work",
       planMode: false,
       subagents: false,
       worktree: false,

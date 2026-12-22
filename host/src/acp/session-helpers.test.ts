@@ -49,7 +49,7 @@ describe("matchesProfileAllowlist (decides what runs without asking)", () => {
 describe("isSafeBashCommand", () => {
   it("allows read-only commands and refuses writes", () => {
     expect(isSafeBashCommand("ls -la")).toBe(true);
-    expect(isSafeBashCommand("git status")).toBe(true);
+    expect(isSafeBashCommand("git status")).toBe(false);
     expect(isSafeBashCommand("rm -rf /")).toBe(false);
     expect(isSafeBashCommand("git push")).toBe(false);
   });

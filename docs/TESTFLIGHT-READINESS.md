@@ -6,7 +6,7 @@ Nothing in this list has been uploaded, and no App Store Connect record or bundl
 
 | # | Item | Status | What was checked | What's left |
 |---|------|--------|------------------|-------------|
-| 1 | Signing | Needs setup | `ios/ClankerSpanker/Config/Signing.xcconfig` sets `DEVELOPMENT_TEAM =` (empty) and includes an optional, git-ignored `Config/Local.xcconfig`. `CODE_SIGN_STYLE: Automatic` in `project.yml`. Release entitlements use `aps-environment: production` (push). | On the Mac mini, put the NightMoose team ID in `ios/ClankerSpanker/Config/Local.xcconfig` (never commit it). The push capability on the App ID must be enabled for a distribution profile. No archive has been made yet. |
+| 1 | Signing | Needs setup | `ios/ClankerSpanker/Config/Signing.xcconfig` sets `DEVELOPMENT_TEAM =` (empty) and includes an optional, git-ignored `Config/Local.xcconfig`. `CODE_SIGN_STYLE: Automatic` in `project.yml`. Release entitlements use `aps-environment: production` (push). | On the Mac mini, put the Grok team ID in `ios/ClankerSpanker/Config/Local.xcconfig` (never commit it). The push capability on the App ID must be enabled for a distribution profile. No archive has been made yet. |
 | 2 | Bundle ID | Registered | App Store Connect API: `com.nightmoose.clankerspanker` exists as a registered bundle ID (universal). | Nothing to register. |
 | 3 | App Store Connect app record | **Missing; needs Alex's go** | App Store Connect API: none of the 9 app records uses a `clankerspanker` bundle ID. | Creating the app record needs Alex's explicit approval. |
 | 4 | Icon | OK | `Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png` is 1024x1024, RGB, with no alpha channel. | Only a visual check of how it looks at small sizes. |

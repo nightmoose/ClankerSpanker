@@ -11,13 +11,6 @@ export function defaultProfiles(): AgentProfile[] {
   // in ~/.grok-dispatch/config.json (claudeConfigDir / env).
   return [
     {
-      id: "nightmoose",
-      name: "NightMoose",
-      backend: "grok",
-      color: "#73B8FF",
-      model: "grok-build",
-    },
-    {
       id: "personal",
       name: "Personal",
       backend: "claude",
@@ -27,13 +20,20 @@ export function defaultProfiles(): AgentProfile[] {
       env: {},
     },
     {
-      id: "fullscore",
-      name: "FullScore",
+      id: "work",
+      name: "Work",
       backend: "claude",
       color: "#F97316",
       model: "claude",
       // Example isolation: set claudeConfigDir to a dedicated dir (e.g. ~/.claude-work).
       env: {},
+    },
+    {
+      id: "grok",
+      name: "Grok",
+      backend: "grok",
+      color: "#73B8FF",
+      model: "grok-build",
     },
   ];
 }

@@ -191,7 +191,7 @@ Authorization: Bearer <hostToken>
 ```json
 {
   "hostToken": "…",
-  "bindHost": "0.0.0.0",
+  "bindHost": "auto",
   "bindPort": 6996,
   "grokBinary": "grok",
   "projects": [
@@ -201,3 +201,16 @@ Authorization: Bearer <hostToken>
   "autoApproveKinds": ["read", "search", "think", "fetch"],
   "notifyDesktop": true,
   "dataDir": "/home/you/.grok-dispatch"
+}
+```
+
+- `notifyDesktop` — OS notifications (macOS/Linux/Windows best-effort). Legacy key `notifyMac` still accepted.
+- Env: `GROK_DISPATCH_HOST`, `GROK_DISPATCH_PORT`, `GROK_DISPATCH_TOKEN`, `GROK_BINARY`, `GROK_DISPATCH_CONFIG`, `GROK_DISPATCH_LAN_URL` (advertised URL on setup page when browsing via localhost).
+
+## Security
+
+- Bind is `auto` by default — `127.0.0.1`, `::1`, and this machine's Tailscale addresses only. Setting `0.0.0.0` listens on every network; keep that to **Tailscale or LAN only**, not the public internet.
+- Bearer host token authenticates browser and phone.
+- Agent auth is whatever is already configured on the host (`grok login`, Claude CLI, Antigravity `agy`, etc.).
+- Never starts Grok with `--always-approve` / yolo for write/execute tools.
+- **Antigravity profiles** (`backend: "antigravity"`): see [`docs/ANTIGRAVITY.md`](../docs/ANTIGRAVITY.md).

@@ -23,17 +23,17 @@ export function expiresInIso(ms: number): string {
 /**
  * Tiny allowlist of read-only Bash commands eligible for phone-less
  * auto-approval. Everything outside this set goes to phone approval.
- * Commands that read files (cat, grep, rg, ls <path>) are additionally
+ * Commands that read files (cat, ls <path>) are additionally
  * restricted to paths that resolve via realpath strictly inside the
  * project cwd and never touch .env, /proc, ~, or host config directories.
+ * `grep` and `rg` are deliberately excluded: their flag parsers had repeated
+ * bypasses, and Claude's own Grep tool is path-checked instead.
  */
 export const SAFE_BASH_COMMANDS: ReadonlySet<string> = new Set([
   "pwd",
   "ls",
   "git",
   "cat",
-  "grep",
-  "rg",
 ]);
 
 /**
@@ -62,18 +62,6 @@ const UNSAFE_ARG_PATTERNS: ReadonlyArray<RegExp> = [
   /^--no-index$/,
 ];
 
-const GREP_VALUE_FLAGS = new Set([
-  "-e", "--regexp",
-  "-m", "--max-count",
-  "-A", "--after-context",
-  "-B", "--before-context",
-  "-C", "--context",
-  "-g", "--glob",
-  "-t", "--type",
-  "-T", "--type-not",
-  "--include", "--exclude", "--exclude-dir",
-]);
-
 const SAFE_CAT_LONG_FLAGS = new Set([
   "--number",
   "--number-nonblank",
@@ -88,7 +76,13 @@ const SAFE_CAT_LONG_FLAGS = new Set([
 const COMMAND_WORD = /^[A-Za-z0-9_.+-]+$/;
 
 export interface SafeBashOptions {
+  /** Project boundary: resolved targets must stay inside this directory. */
   cwd?: string;
+  /**
+   * The shell's actual working directory (PreToolUse `cwd`) after an approved
+   * `cd`. Relative paths resolve against it; the project boundary stays `cwd`.
+   */
+  shellCwd?: string;
   protectedDirs?: string[];
   platform?: NodeJS.Platform;
 }
@@ -208,11 +202,14 @@ export function resolvesInsideProjectCwd(
   cwd: string | undefined,
   dirs: string[],
   platform: NodeJS.Platform = process.platform,
+  resolveFrom?: string,
 ): boolean {
   if (!cwd?.trim()) return false;
-  if (isBlockedTarget(rawPath, cwd, dirs, platform)) return false;
+  const from = resolveFrom?.trim() ? resolveFrom : cwd;
+  if (isBlockedTarget(rawPath, from, dirs, platform)) return false;
   const base = canonicalPath(cwd);
-  const abs = isAbsolute(rawPath) ? rawPath : resolve(base, rawPath);
+  const relBase = canonicalPath(from);
+  const abs = isAbsolute(rawPath) ? rawPath : resolve(relBase, rawPath);
   const target = canonicalPath(abs);
   if (isDotEnvPath(target) || isProcPath(target)) return false;
   if (dirs.some((d) => pathInsideOrContains(target, d, platform))) return false;
@@ -222,23 +219,12 @@ export function resolvesInsideProjectCwd(
   return targetNorm === baseNorm || targetNorm.startsWith(baseSep);
 }
 
-function cwdSafeForBroadRead(
-  cwd: string | undefined,
-  dirs: string[],
-  platform: NodeJS.Platform,
-): boolean {
-  if (!cwd?.trim()) return false;
-  const real = canonicalPath(cwd);
-  if (isProcPath(real)) return false;
-  if (real === sep || real === canonicalPath(homedir())) return false;
-  return !dirs.some((d) => pathInsideOrContains(real, d, platform));
-}
-
 function checkGitArgs(
   rest: string[],
   cwd: string | undefined,
   dirs: string[],
   platform: NodeJS.Platform,
+  from?: string,
 ): boolean {
   const sub = rest[0];
   if (!sub || sub.startsWith("-") || !SAFE_GIT_SUBCOMMANDS.has(sub)) return false;
@@ -254,7 +240,7 @@ function checkGitArgs(
     if (isDotEnvPath(t)) return false;
     if (afterDashDash || (!t.startsWith("-") && (t.startsWith("/") || t.startsWith(".") || t.includes("/")))) {
       if (cwd?.trim()) {
-        if (!resolvesInsideProjectCwd(t, cwd, dirs, platform)) return false;
+        if (!resolvesInsideProjectCwd(t, cwd, dirs, platform, from)) return false;
       } else if (t.startsWith("/") || t.startsWith("..")) {
         return false;
       }
@@ -268,6 +254,7 @@ function checkLsArgs(
   cwd: string | undefined,
   dirs: string[],
   platform: NodeJS.Platform,
+  from?: string,
 ): boolean {
   const paths: string[] = [];
   let afterDashDash = false;
@@ -280,10 +267,10 @@ function checkLsArgs(
     paths.push(t);
   }
   if (paths.length === 0) {
-    if (!cwd?.trim()) return true;
-    return !isProcPath(canonicalPath(cwd)) && !dirs.some((d) => pathInsideOrContains(cwd, d, platform));
+    if (!cwd?.trim()) return !from?.trim() || (!isProcPath(canonicalPath(from)) && !dirs.some((d) => pathInsideOrContains(from, d, platform)));
+    return resolvesInsideProjectCwd(".", cwd, dirs, platform, from);
   }
-  return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform));
+  return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform, from));
 }
 
 function checkCatArgs(
@@ -291,6 +278,7 @@ function checkCatArgs(
   cwd: string | undefined,
   dirs: string[],
   platform: NodeJS.Platform,
+  from?: string,
 ): boolean {
   const paths: string[] = [];
   let afterDashDash = false;
@@ -306,53 +294,31 @@ function checkCatArgs(
     paths.push(t);
   }
   if (paths.length === 0) return false;
-  return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform));
+  return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform, from));
 }
 
-function checkGrepOrRgArgs(
-  rest: string[],
-  cwd: string | undefined,
-  dirs: string[],
-  platform: NodeJS.Platform,
-): boolean {
-  const positionals: string[] = [];
-  let hasExplicitPattern = false;
-  let afterDashDash = false;
-  for (let i = 0; i < rest.length; i++) {
-    const t = rest[i]!;
-    if (!afterDashDash && t === "--") {
-      afterDashDash = true;
-      continue;
-    }
-    if (!afterDashDash && t.startsWith("-")) {
-      // Block file-reading flags (-f/--file) and symlink-following (-L/--follow).
-      if (t === "-f" || t === "--file" || /^-[^-]*f/.test(t)) return false;
-      if (t === "-L" || t === "--follow" || /^-[^-]*L/.test(t)) return false;
-      if (GREP_VALUE_FLAGS.has(t)) {
-        const val = rest[i + 1];
-        if (val === undefined) return false;
-        if (t === "-e" || t === "--regexp") hasExplicitPattern = true;
-        if (/\.grok-dispatch/i.test(val) || isDotEnvPath(val)) return false;
-        i++;
-        continue;
-      }
-      continue;
-    }
-    positionals.push(t);
-  }
-  const paths = hasExplicitPattern ? positionals : positionals.slice(1);
-  if (!hasExplicitPattern && positionals.length === 0) return false;
-  if (paths.length === 0) {
-    return cwdSafeForBroadRead(cwd, dirs, platform);
-  }
-  return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform));
+/**
+ * Directory relative Bash paths resolve against. Returns the project cwd when
+ * no shell cwd was reported, the shell cwd when it is an absolute path (or
+ * resolvable against the project), and null when the reported shell cwd is
+ * unusable (e.g. `~user`), which fails closed.
+ */
+function shellResolveBase(shellCwd: string | undefined, cwd: string | undefined): string | null | undefined {
+  if (typeof shellCwd !== "string" || !shellCwd.trim()) return cwd;
+  const t = shellCwd.trim();
+  const expanded = expandHome(t);
+  if (expanded === null) return null;
+  if (isAbsolute(expanded)) return expanded;
+  if (cwd?.trim()) return resolve(cwd, expanded);
+  return null;
 }
 
 /**
  * Return true if the given bash command string is safe to auto-approve.
  *
  * Strict by design: only the tiny allowlist (pwd, ls, git status/diff/log,
- * and project-scoped cat/grep/rg) is auto-approved. Anything else — shell
+ * and project-scoped cat) is auto-approved. `grep`/`rg` always go to phone
+ * approval. Anything else — shell
  * metacharacters, quoting, redirection, .env, /proc, ~, protected dirs, or
  * paths resolving outside cwd — goes to phone approval.
  */
@@ -376,21 +342,26 @@ export function isSafeBashCommand(command: string, opts?: SafeBashOptions): bool
   const cwd = opts?.cwd;
   const dirs = opts?.protectedDirs ?? hostSecretDirs();
   const platform = opts?.platform ?? process.platform;
+  const from = shellResolveBase(opts?.shellCwd, cwd);
+  if (from === null) return false;
 
   if (head === "pwd") {
     return rest.every((t) => t === "-L" || t === "-P");
   }
   if (head === "git") {
-    return checkGitArgs(rest, cwd, dirs, platform);
+    // git reads the repository of the shell's cwd; that cwd must be inside the project.
+    if (cwd?.trim() && from?.trim() && !resolvesInsideProjectCwd(".", cwd, dirs, platform, from)) return false;
+    if (!cwd?.trim() && from?.trim() && opts?.shellCwd?.trim()) {
+      // no project boundary known: still refuse a shell cwd in a protected dir
+      if (isProcPath(canonicalPath(from)) || dirs.some((d) => pathInsideOrContains(from, d, platform))) return false;
+    }
+    return checkGitArgs(rest, cwd, dirs, platform, from);
   }
   if (head === "ls") {
-    return checkLsArgs(rest, cwd, dirs, platform);
+    return checkLsArgs(rest, cwd, dirs, platform, from);
   }
   if (head === "cat") {
-    return checkCatArgs(rest, cwd, dirs, platform);
-  }
-  if (head === "grep" || head === "rg") {
-    return checkGrepOrRgArgs(rest, cwd, dirs, platform);
+    return checkCatArgs(rest, cwd, dirs, platform, from);
   }
   return false;
 }
@@ -433,7 +404,17 @@ export function isGrokReadOrSearchAutoApprovable(
   const raw = toolCall.rawInput;
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     const rec = raw as Record<string, unknown>;
-    for (const key of ["file_path", "path", "directory", "notebook_path", "file", "target", "cwd"]) {
+    for (const key of [
+      "file_path",
+      "filePath",
+      "target_file",
+      "path",
+      "directory",
+      "notebook_path",
+      "file",
+      "target",
+      "cwd",
+    ]) {
       const v = rec[key];
       if (typeof v === "string" && v.trim()) paths.push(v.trim());
     }
@@ -453,10 +434,10 @@ export function isGrokReadOrSearchAutoApprovable(
     if (/(?:^|\s)\/proc(?:\/|\s|$)/.test(toolCall.title)) return false;
     if (/(?:^|[\s/])\.env(?:\.[A-Za-z0-9_-]+)?(?:\s|$)/.test(toolCall.title)) return false;
   }
-  if (paths.length === 0) {
-    if (!cwd?.trim()) return true;
-    return cwdSafeForBroadRead(cwd, dirs, platform);
-  }
+  // Fail closed: with no recognized path (title-only requests such as
+  // "Read /etc/passwd", or unknown input keys) the target cannot be checked,
+  // so the request goes to phone approval.
+  if (paths.length === 0) return false;
   return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform));
 }
 

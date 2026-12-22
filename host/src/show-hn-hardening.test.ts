@@ -262,8 +262,12 @@ describe("isSafeBashCommand hardening", () => {
     }
     const repo = mkdtempSync(join(tmpdir(), "cs-safe-bash-"));
     try {
-      for (const c of ["cat README.md", "grep -n foo src", "rg foo src"]) {
+      for (const c of ["cat README.md"]) {
         expect(isSafeBashCommand(c, { cwd: repo }), c).toBe(true);
+      }
+      // grep/rg are no longer Bash auto-approved (Claude's Grep tool is path-checked).
+      for (const c of ["grep -n foo src", "rg foo src"]) {
+        expect(isSafeBashCommand(c, { cwd: repo }), c).toBe(false);
       }
     } finally {
       rmSync(repo, { recursive: true, force: true });

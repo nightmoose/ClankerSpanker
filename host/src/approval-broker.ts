@@ -20,6 +20,8 @@ export interface ApprovalCreateBody {
   toolName: string;
   title: string;
   toolInput?: unknown;
+  /** PreToolUse `cwd`: the shell's working directory when the tool ran. */
+  cwd?: string;
 }
 
 export interface ApprovalBrokerHandlers {
@@ -115,6 +117,7 @@ export function hostApprovalHandlers(opts: {
           toolName: body.toolName,
           title: body.title,
           toolInput: body.toolInput,
+          ...(typeof body.cwd === "string" ? { cwd: body.cwd } : {}),
         }),
       });
       if (!res.ok) throw new Error("approval create failed");
@@ -261,6 +264,7 @@ async function createOp(
     toolName: rec.toolName,
     title,
     toolInput: rec.toolInput,
+    ...(typeof rec.cwd === "string" && rec.cwd.length <= 4096 ? { cwd: rec.cwd } : {}),
   });
   if (!created.approvalId) return { ok: false, error: "approval request failed" };
   state.created.add(created.approvalId);

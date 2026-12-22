@@ -29,22 +29,27 @@ export function expiresInIso(ms: number): string {
 export const SAFE_BASH_COMMANDS: ReadonlySet<string> = new Set([
   // Files / listing / reading
   "ls", "pwd", "cat", "head", "tail", "wc", "file", "stat", "du", "df",
-  "less", "more", "readlink", "realpath", "basename", "dirname",
+  // less/more are interactive pagers that can run shell commands ("!cmd").
+  "readlink", "realpath", "basename", "dirname",
   // Text search
   "grep", "rg", "ack", "ag", "fgrep", "egrep",
-  // File search
-  "find", "fd", "locate",
+  // File search. find/fd are excluded: -exec/-delete (find) and -x/-X (fd)
+  // run arbitrary commands or remove files.
+  "locate",
   // Git (read-only subcommands only — see SAFE_GIT_SUBCOMMANDS below)
   "git",
   // Environment / system probes
-  "which", "whereis", "type", "command", "env", "printenv",
+  // command/env are excluded: both run another program given as an argument.
+  "which", "whereis", "type", "printenv",
   "date", "uptime", "uname", "arch", "hostname", "id", "whoami",
   "groups", "tty", "sw_vers",
   // Process / status
   "ps", "top", "jobs",
   // Simple text pipes
-  "echo", "printf", "true", "false", "yes", "test",
-  "sort", "uniq", "cut", "paste", "tr", "sed", "awk", "column", "tee",
+  "echo", "printf", "true", "false", "test",
+  // sed (e/w commands), awk (system(), "> file"), tee (writes files) and sort
+  // (-o, --compress-program) are excluded: they can write files or run programs.
+  "uniq", "cut", "paste", "tr", "column",
   "diff", "cmp", "md5", "shasum", "sha256sum", "md5sum",
   // Node/Python/Ruby version probes (safe — no side effects)
   "node", "npm", "npx", "yarn", "pnpm",
@@ -62,8 +67,10 @@ export const SAFE_BASH_COMMANDS: ReadonlySet<string> = new Set([
  * gated because they mutate state.
  */
 export const SAFE_GIT_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  "status", "diff", "log", "show", "blame", "branch", "remote",
-  "config", "rev-parse", "describe", "shortlog", "reflog", "stash",
+  // branch, remote, config and stash are excluded: they can delete branches,
+  // change remotes/config (core.pager, aliases) or drop stashes.
+  "status", "diff", "log", "show", "blame",
+  "rev-parse", "describe", "shortlog", "reflog",
   "ls-files", "ls-tree", "cat-file", "grep", "help", "--version", "version",
 ]);
 
@@ -84,36 +91,81 @@ export const RUNTIME_VERSION_ONLY: ReadonlySet<string> = new Set([
  * and inspect the head. For git, require a read-only subcommand. For
  * language runtimes, require --version / -v / --help.
  */
-export function isSafeBashCommand(command: string): boolean {
-  const trimmed = command.trim();
-  if (!trimmed) return false;
-  // Reject compound commands and shell metacharacters — even if the first
-  // piece is safe, we don't want to greenlight ` && rm -rf /`.
-  if (/[;&|`$><]/.test(trimmed)) return false;
-  if (trimmed.includes("$(") || trimmed.includes("`")) return false;
+/**
+ * Options that make an otherwise read-only command write files, run another
+ * program, or open an interactive shell. Checked against every argument.
+ */
+const UNSAFE_ARG_PATTERNS: ReadonlyArray<RegExp> = [
+  /^-o/, // uniq IN OUT output files
+  /^--output/,
+  /^--pre/, // rg --pre runs a preprocessor program
+  /^--hostname-bin/,
+  /^--ext-diff/, /^--textconv/, // git diff external programs
+  /^--config-env/, /^--exec-path/, /^--paginate$/, /^--open-files-in-pager/,
+  /^--upload-pack/, /^--receive-pack/,
+];
 
-  // Skip leading env-var assignments (FOO=bar CMD=...).
-  const tokens = trimmed.split(/\s+/);
-  let i = 0;
-  while (i < tokens.length && /^[A-Z_][A-Z0-9_]*=/.test(tokens[i]!)) i++;
-  if (i >= tokens.length) return false;
-
-  const head = tokens[i]!;
-  const rest = tokens.slice(i + 1);
-
-  if (!SAFE_BASH_COMMANDS.has(head)) return false;
-
+function argsAreSafe(head: string, rest: string[]): boolean {
+  if (rest.some((t) => UNSAFE_ARG_PATTERNS.some((re) => re.test(t)))) return false;
   if (head === "git") {
+    // git -c key=value can set core.pager or an alias to a program.
+    if (rest.some((t) => (t.startsWith("-c") && !t.startsWith("--")) || t === "-p")) return false;
     const sub = rest.find((t) => !t.startsWith("-"));
     if (!sub || !SAFE_GIT_SUBCOMMANDS.has(sub)) return false;
     return true;
   }
+  if (head === "date") {
+    // date -s / --set changes the clock.
+    if (rest.some((t) => t === "-s" || t.startsWith("--set"))) return false;
+  }
+  if (head === "file") {
+    // file -C compiles a magic database (writes .mgc).
+    if (rest.some((t) => /^-[a-zA-Z]*C/.test(t) || t === "--compile")) return false;
+  }
+  if (head === "uniq") {
+    // uniq [OPTION]... [INPUT [OUTPUT]] writes OUTPUT when two operands are given.
+    if (rest.filter((t) => !t.startsWith("-")).length > 1) return false;
+  }
+  if (head === "hostname") {
+    // hostname NAME sets the hostname; only probes are safe.
+    if (rest.some((t) => !t.startsWith("-"))) return false;
+  }
   if (RUNTIME_VERSION_ONLY.has(head)) {
-    // Only allow bare invocation or --version/-v/--help style
     if (rest.length === 0) return true;
     return rest.every((t) => /^(-v|--version|-V|--help|-h)$/.test(t));
   }
   return true;
+}
+
+/** A plain command word: no path, no quoting. */
+const COMMAND_WORD = /^[A-Za-z0-9_.+-]+$/;
+
+/**
+ * Return true if the given bash command string is safe to auto-approve.
+ *
+ * Strict by design: the string must be ONE simple command made of plain
+ * words. Anything the shell would interpret (separators, newlines, quotes,
+ * escapes, expansion, globbing, redirection, grouping, comments) sends the
+ * command to the phone instead. VAR=value assignments are refused because
+ * they can change which program runs (PATH, LD_PRELOAD, GIT_*).
+ */
+export function isSafeBashCommand(command: string): boolean {
+  if (typeof command !== "string") return false;
+  // Control characters (newline and CR are command separators), DEL, and
+  // Unicode line/paragraph separators.
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(command)) return false;
+  const trimmed = command.trim();
+  if (!trimmed) return false;
+  // Shell metacharacters, quoting, expansion, globbing, grouping, history, comments.
+  if (/[;&|<>(){}\[\]$'"\\`!#*?]/.test(trimmed)) return false;
+
+  const tokens = trimmed.split(/ +/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  if (tokens.some((t) => t.includes("="))) return false;
+  const head = tokens[0]!;
+  if (!COMMAND_WORD.test(head)) return false;
+  if (!SAFE_BASH_COMMANDS.has(head)) return false;
+  return argsAreSafe(head, tokens.slice(1));
 }
 
 /**

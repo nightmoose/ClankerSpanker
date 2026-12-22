@@ -51,6 +51,30 @@ Everyone else pairs by scanning the `/setup` QR code.
 
 Phones and other laptops should connect over Tailscale.
 
+A config file that exists but has no `bindHost` is treated as `"auto"`.
+
+### Host header check (DNS rebinding)
+
+Every HTTP request and WebSocket upgrade is refused with 403 unless its `Host`
+header names this machine: a loopback name (`localhost`, `127.0.0.0/8`, `[::1]`),
+one of this machine's own addresses or hostnames, or a `*.ts.net` name. This stops
+a web page on another site whose DNS is re-pointed at `127.0.0.1` from talking to
+the gateway as if it were same-origin. The hosted site
+`https://clankerspanker.tech` calls `http://127.0.0.1:6996`, so it is unaffected.
+If you put a reverse proxy with another hostname in front of the gateway, list
+that hostname in `"allowedHosts": ["gateway.example.com"]` in `config.json`.
+
+### Per-job sandbox boundary (RFC-070)
+
+The sandbox limits which files a job can see. It refuses a `cwd` or extra folder
+that is the host config directory (`~/.grok-dispatch`) or contains it, because
+mounting a parent folder would expose the host token underneath. On Linux the
+jail is a user, mount and PID namespace that uses `chroot` after entering the new
+root. It deliberately shares the host network, because the agent CLIs must reach
+their model providers; a sandboxed job can therefore still open connections to
+local ports, but it cannot read the host token to authenticate to this gateway.
+On macOS, `sandbox-exec` denies the config directory explicitly.
+
 ### Tailscale Serve (HTTPS for any browser, RFC-058 phase 2)
 
 `https://clankerspanker.tech` can only call `http://127.0.0.1:6996` from Chrome (an HTTPS page calling `http:` is mixed content). For Safari, Firefox, and other devices, give the gateway a tailnet HTTPS name:

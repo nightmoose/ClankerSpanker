@@ -734,6 +734,12 @@ export interface HostConfigFile {
   bindHost: string;
   bindPort: number;
   /**
+   * Extra Host header names accepted besides loopback, this machine's own
+   * addresses/hostnames and *.ts.net (DNS-rebinding defense). Use for a
+   * reverse proxy in front of the gateway.
+   */
+  allowedHosts?: string[];
+  /**
    * RFC-058 phase 2: a second listener on 127.0.0.1 only, for
    * `tailscale serve <serveBindPort>`. Every request must carry
    * `Tailscale-User-Login`; `/setup`, `/connect.json`, `/` and the MCP OAuth

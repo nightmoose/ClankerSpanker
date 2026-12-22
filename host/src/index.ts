@@ -15,7 +15,7 @@ async function main() {
   );
   console.log(`[boot] Data dir: ${config.dataDir}`);
   console.log(`[boot] Auto-approve kinds: ${config.autoApproveKinds.join(", ")}`);
-  console.log(`[boot] Host token (first 8): ${config.hostToken.slice(0, 8)}…`);
+  console.log("[boot] Host token: set (see /setup on this machine to pair clients)");
   console.log(`[boot] APNs: ${isApnsConfigured(config) ? "configured" : "not configured"}`);
 
   // RFC-068: launchd-written logs grew without bound; cap them.

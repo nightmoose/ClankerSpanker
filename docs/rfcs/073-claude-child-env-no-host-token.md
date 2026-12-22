@@ -39,12 +39,32 @@ environment (GitHub tokens, cloud keys, database passwords).
   `/tmp/cs-approval.sock`.
 - `claudeChildEnv()` no longer sets `CLAUDE_DISPATCH_TOKEN`,
   `CLAUDE_DISPATCH_HOST`, or `CLAUDE_DISPATCH_SESSION_ID` on any path.
-- The unsandboxed child inherits the host environment through `scrubHostEnv()`,
-  which drops `CLAUDE_DISPATCH_*`, `GROK_DISPATCH_*`, and names that look like
-  credentials (`*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*PRIVATE_KEY*`, `*_KEY`,
-  `*CREDENTIAL*`, `*AUTH*`), except the provider credentials Claude Code can use:
-  `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, and the
-  AWS credential variables. Profile env is kept, minus dispatch variables.
+- The unsandboxed child environment is the host environment merged with the
+  profile environment, then passed through `scrubHostEnv()`. `profileProcessEnv()`
+  returns a full copy of `process.env`, so scrubbing happens *after* the merge;
+  scrubbing before it let host secrets back in. Only values the profile changed
+  or added (different from `process.env`) count as explicit per-profile
+  overrides and survive the scrub.
+- `scrubHostEnv()` always drops `CLAUDE_DISPATCH_*`, `GROK_DISPATCH_*`, and
+  `CLAUDE_APPROVAL_SOCK`, including from explicit overrides. It drops names that
+  look like credentials (`*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*PRIVATE_KEY*`,
+  `*_KEY`, `*CREDENTIAL*`, `*AUTH*`) and connection strings such as
+  `DATABASE_URL`, `POSTGRES_URL`, `REDIS_URL`, and `*_DSN`.
+- It keeps what a Claude turn may need: `ANTHROPIC_API_KEY`,
+  `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
+  `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, the Bedrock and Vertex settings
+  (`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `AWS_*`,
+  `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_PROJECT`,
+  `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`), `SSH_AUTH_SOCK`,
+  `GIT_AUTHOR_NAME`, and `GIT_COMMITTER_NAME`.
+- The host config/state directory (default `~/.grok-dispatch`, the configured
+  data dir, and the directory of `GROK_DISPATCH_CONFIG`) holds the gateway
+  token. A Bash command that is otherwise auto-approved is sent to the phone
+  when it names that directory, including through `~`, `../`, or a symlink.
+  The PreToolUse matcher now also covers `Read`, `Grep`, `Glob`, `LS`, and
+  `NotebookRead`; the hook still auto-allows them unless the target is in that
+  directory, in which case the phone decides.
+
 - The hook keeps its old HTTP path only as a fallback for a hook started without a
   socket argument; with no token in the environment it denies, so it fails closed.
 

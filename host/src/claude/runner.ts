@@ -3,12 +3,15 @@ import { explicitChildEnv, SANDBOX_APPROVAL_SOCK, sandboxNodeFiles, spawnSandbox
 import { hostApprovalHandlers, startApprovalBroker, type ApprovalBroker } from "../approval-broker.js";
 import { createInterface } from "node:readline";
 import { existsSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { EventEmitter } from "node:events";
 import { findClaudeBinary } from "../sessions/reader.js";
 import { agentPathEnv, killProcessTree } from "../platform.js";
 import { isClaudeModelSentinel } from "../profiles.js";
 import { claudeMcpConfigArgs } from "../mcp.js";
+import { hostSecretDirs } from "../acp/session-helpers.js";
 
 export interface ClaudeRunnerOptions {
   cwd: string;
@@ -100,7 +103,7 @@ export class ClaudeRunner extends EventEmitter {
     const sandboxed = this.opts.sandbox === true;
     this.closeApprovalBroker();
     let settingsDir = join(this.opts.dataDir, "claude-hooks");
-    let channel: { approvalSock?: string; nodeBin?: string } | undefined;
+    let channel: { approvalSock?: string; nodeBin?: string; protectedDirs?: string[] } | undefined;
     let approvalSocket: string | undefined;
     let readOnlyFiles: string[] | undefined;
     try {
@@ -121,7 +124,11 @@ export class ClaudeRunner extends EventEmitter {
         // host filesystem) connects to the host socket path directly.
         const sockForHook =
           sandboxed && process.platform === "linux" ? SANDBOX_APPROVAL_SOCK : broker.socketPath;
-        channel = { approvalSock: sockForHook, nodeBin: node.nodeBin };
+        channel = {
+          approvalSock: sockForHook,
+          nodeBin: node.nodeBin,
+          protectedDirs: hostSecretDirs(this.opts.dataDir),
+        };
         approvalSocket = broker.socketPath;
         if (sandboxed) {
           readOnlyFiles = [join(settingsDir, "pretool-approval.mjs"), ...node.readOnlyFiles];
@@ -267,7 +274,10 @@ export class ClaudeRunner extends EventEmitter {
     broker?.close();
   }
 
-  private writeSettings(dir: string, channel?: { approvalSock?: string; nodeBin?: string }): string {
+  private writeSettings(
+    dir: string,
+    channel?: { approvalSock?: string; nodeBin?: string; protectedDirs?: string[] },
+  ): string {
     mkdirSync(dir, { recursive: true });
     const hookPath = join(dir, "pretool-approval.mjs");
     writeFileSync(hookPath, APPROVAL_HOOK_SOURCE, "utf8");
@@ -603,19 +613,20 @@ export function extraDirsForClaude(dirs?: string[]): string[] {
 /** PreToolUse matcher. MCP tools (`mcp_*` / `mcp__*`) used to miss this and
  *  hang on Claude's headless TTY prompt — never reaching the phone bar. */
 export const CLAUDE_PRETOOL_MATCHER =
-  "Edit|Write|MultiEdit|NotebookEdit|Bash|Delete|mcp_.*|mcp__.*";
+  "Edit|Write|MultiEdit|NotebookEdit|Bash|Delete|Read|Grep|Glob|LS|NotebookRead|mcp_.*|mcp__.*";
 
 /** Settings.json body: PreToolUse hook + optional extra-dir Read grants. */
 export function buildClaudeHookSettings(
   hookPath: string,
   extraDirs: string[] = [],
-  channel?: { approvalSock?: string; nodeBin?: string },
+  channel?: { approvalSock?: string; nodeBin?: string; protectedDirs?: string[] },
 ): Record<string, unknown> {
   const node = channel?.nodeBin?.trim() || "node";
   const nodeCmd = node.includes("/") ? JSON.stringify(node) : node;
+  const protectedArgs = (channel?.protectedDirs ?? []).map((d) => " " + JSON.stringify(d)).join("");
   const command = channel?.approvalSock
-    ? `${nodeCmd} ${JSON.stringify(hookPath)} ${JSON.stringify(channel.approvalSock)}`
-    : `${nodeCmd} ${JSON.stringify(hookPath)}`;
+    ? `${nodeCmd} ${JSON.stringify(hookPath)} ${JSON.stringify(channel.approvalSock)}${protectedArgs}`
+    : `${nodeCmd} ${JSON.stringify(hookPath)}${protectedArgs ? ` ""${protectedArgs}` : ""}`;
   const settings: Record<string, unknown> = {
     hooks: {
       PreToolUse: [
@@ -648,22 +659,46 @@ export function buildClaudeHookSettings(
  */
 const SENSITIVE_ENV_NAME =
   /(TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|_KEY|APIKEY|CREDENTIALS?|AUTH)/i;
-/** Provider credentials Claude Code itself can use. */
-const CLAUDE_PROVIDER_ENV = new Set([
+/** Connection strings and the like carry credentials without a secret-looking name. */
+const SENSITIVE_ENV_EXACT = new Set(["DATABASE_URL"]);
+const SENSITIVE_ENV_URL = /^(DATABASE|DB|POSTGRES(QL)?|MYSQL|MONGO(DB)?|REDIS|AMQP)_?(URL|URI|DSN)$/i;
+/**
+ * Variables a Claude turn may need even though their names look sensitive:
+ * Claude provider credentials (Anthropic, Bedrock, Vertex), the ssh agent
+ * socket, git identity names, and Claude Code token limits.
+ */
+const CLAUDE_KEEP_ENV = new Set([
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_AUTH_TOKEN",
   "CLAUDE_CODE_OAUTH_TOKEN",
-  "AWS_ACCESS_KEY_ID",
-  "AWS_SECRET_ACCESS_KEY",
-  "AWS_SESSION_TOKEN",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_SKIP_BEDROCK_AUTH",
+  "CLAUDE_CODE_SKIP_VERTEX_AUTH",
+  "GOOGLE_APPLICATION_CREDENTIALS",
+  "GOOGLE_CLOUD_PROJECT",
+  "ANTHROPIC_VERTEX_PROJECT_ID",
+  "CLOUD_ML_REGION",
+  "SSH_AUTH_SOCK",
+  "GIT_AUTHOR_NAME",
+  "GIT_COMMITTER_NAME",
 ]);
+
+function isDispatchEnvName(key: string): boolean {
+  return key.startsWith("CLAUDE_DISPATCH_") || key.startsWith("GROK_DISPATCH_") || key === "CLAUDE_APPROVAL_SOCK";
+}
+
+function isSensitiveEnvName(key: string): boolean {
+  if (CLAUDE_KEEP_ENV.has(key) || key.startsWith("AWS_")) return false;
+  return SENSITIVE_ENV_NAME.test(key) || SENSITIVE_ENV_EXACT.has(key) || SENSITIVE_ENV_URL.test(key);
+}
 
 export function scrubHostEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(env)) {
-    if (key.startsWith("CLAUDE_DISPATCH_") || key.startsWith("GROK_DISPATCH_")) continue;
-    if (key === "CLAUDE_APPROVAL_SOCK") continue;
-    if (SENSITIVE_ENV_NAME.test(key) && !CLAUDE_PROVIDER_ENV.has(key)) continue;
+    if (isDispatchEnvName(key)) continue;
+    if (isSensitiveEnvName(key)) continue;
     out[key] = value;
   }
   return out;
@@ -686,21 +721,31 @@ export function claudeChildEnv(opts: {
   if (opts.sandbox === true) {
     return explicitChildEnv({ ...(opts.profileEnv ?? {}), CI: "1" });
   }
-  const profileEnv = { ...(opts.profileEnv ?? {}) };
-  for (const key of Object.keys(profileEnv)) {
-    if (key.startsWith("CLAUDE_DISPATCH_") || key === "CLAUDE_APPROVAL_SOCK") delete profileEnv[key];
+  // profileProcessEnv() hands over a full copy of process.env plus the
+  // profile's own settings, so scrub the merged result. Only values the
+  // profile changed or added (different from process.env) count as explicit
+  // per-profile overrides and survive the scrub. Gateway variables never do.
+  const profileEnv = opts.profileEnv ?? {};
+  const out = scrubHostEnv({ ...process.env, ...profileEnv });
+  for (const [key, value] of Object.entries(profileEnv)) {
+    if (isDispatchEnvName(key)) {
+      delete out[key];
+      continue;
+    }
+    if (value !== undefined && process.env[key] !== value) out[key] = value;
   }
   return {
-    ...scrubHostEnv(process.env),
-    ...profileEnv,
+    ...out,
     PATH: agentPathEnv(),
     CI: "1",
   };
 }
 
 export const APPROVAL_HOOK_SOURCE = `#!/usr/bin/env node
-import { readFileSync } from "fs";
+import { lstatSync, readFileSync, readlinkSync, realpathSync } from "fs";
 import { createConnection } from "net";
+import { homedir } from "os";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "path";
 
 const sessionId = process.env.CLAUDE_DISPATCH_SESSION_ID;
 const host = (process.env.CLAUDE_DISPATCH_HOST || "http://127.0.0.1:6996").replace(/\\/$/, "");
@@ -777,6 +822,57 @@ async function waitStatus(readStatus) {
   process.exit(0);
 }
 
+// Host config/state directories hold the gateway token. Read-only tools that
+// touch them are not auto-allowed; they go to the phone like any other tool.
+function canonicalPath(p) {
+  let cur = resolve(p);
+  const tail = [];
+  for (let i = 0; i < 64; i++) {
+    try {
+      const real = realpathSync(cur);
+      return tail.length ? join(real, ...tail) : real;
+    } catch {
+      try {
+        if (lstatSync(cur).isSymbolicLink()) return canonicalPath(resolve(dirname(cur), readlinkSync(cur)));
+      } catch {}
+      const parent = dirname(cur);
+      if (parent === cur) return resolve(p);
+      tail.unshift(basename(cur));
+      cur = parent;
+    }
+  }
+  return resolve(p);
+}
+
+function protectedDirs() {
+  const dirs = [join(homedir(), ".grok-dispatch")];
+  for (const a of process.argv.slice(3)) if (a) dirs.push(a);
+  return dirs.map(canonicalPath);
+}
+
+function pathTouchesProtected(value, cwd) {
+  if (typeof value !== "string" || !value) return false;
+  if (/\.grok-dispatch/.test(value)) return true;
+  let t = value;
+  if (t === "~" || t.startsWith("~/")) t = join(homedir(), t.slice(1));
+  else if (t.startsWith("~")) return true;
+  if (!isAbsolute(t)) t = resolve(cwd || process.cwd(), t);
+  const c = canonicalPath(t);
+  return protectedDirs().some((d) => c === d || c.startsWith(d.endsWith(sep) ? d : d + sep));
+}
+
+function readTouchesProtected(toolInput, cwd) {
+  if (!toolInput || typeof toolInput !== "object") return false;
+  for (const key of ["file_path", "path", "notebook_path", "directory"]) {
+    if (pathTouchesProtected(toolInput[key], cwd)) return true;
+  }
+  for (const key of ["pattern", "glob"]) {
+    const v = toolInput[key];
+    if (typeof v === "string" && /\.grok-dispatch/.test(v)) return true;
+  }
+  return false;
+}
+
 async function main() {
   let input = "";
   try {
@@ -797,7 +893,7 @@ async function main() {
 
   // Safe tools auto-allow if hook was matched incorrectly
   const safe = /^(Read|Grep|Glob|LS|NotebookRead)$/i.test(String(toolName));
-  if (safe) {
+  if (safe && !readTouchesProtected(toolInput, payload.cwd)) {
     decide("allow", "read-only");
     process.exit(0);
   }

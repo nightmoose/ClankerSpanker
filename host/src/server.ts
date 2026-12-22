@@ -2826,7 +2826,6 @@ async function setupHtml(config: HostConfigFile, req: IncomingMessage): Promise<
         meta.textContent = [body.repoDir, body.upstream].filter(Boolean).join(' · ');
         btn.disabled = !body.canApply;
       } catch (e) {
-        if (e instanceof BodyTooLargeError) throw e;
         summary.textContent = (e && e.message) || String(e);
         meta.textContent = '';
       }
@@ -2845,7 +2844,6 @@ async function setupHtml(config: HostConfigFile, req: IncomingMessage): Promise<
         if (!res.ok) throw new Error(body.error || (body.status && body.status.summary) || ('HTTP ' + res.status));
         summary.textContent = 'Update started. This page will drop offline for a moment, then come back.';
       } catch (e) {
-        if (e instanceof BodyTooLargeError) throw e;
         summary.textContent = (e && e.message) || String(e);
         loadUpdate();
       }

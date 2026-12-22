@@ -1,5 +1,7 @@
 // Extracted from session-manager.ts (RFC-051 phase A). Behavior unchanged.
-import { basename } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import type { DispatchSession, PendingApproval, PendingQuestion, TranscriptEntry } from "../types.js";
 import { extraDirsAgentNote } from "../sessions/files.js";
 import { wrapWithProfileSystemPrompt } from "../profiles.js";
@@ -44,7 +46,8 @@ export const SAFE_BASH_COMMANDS: ReadonlySet<string> = new Set([
   "date", "uptime", "uname", "arch", "hostname", "id", "whoami",
   "groups", "tty", "sw_vers",
   // Process / status
-  "ps", "top", "jobs",
+  // jobs is excluded: jobs -x runs another program.
+  "ps", "top",
   // Simple text pipes
   "echo", "printf", "true", "false", "test",
   // sed (e/w commands), awk (system(), "> file"), tee (writes files) and sort
@@ -108,10 +111,24 @@ const UNSAFE_ARG_PATTERNS: ReadonlyArray<RegExp> = [
 function argsAreSafe(head: string, rest: string[]): boolean {
   if (rest.some((t) => UNSAFE_ARG_PATTERNS.some((re) => re.test(t)))) return false;
   if (head === "git") {
-    // git -c key=value can set core.pager or an alias to a program.
-    if (rest.some((t) => (t.startsWith("-c") && !t.startsWith("--")) || t === "-p")) return false;
-    const sub = rest.find((t) => !t.startsWith("-"));
-    if (!sub || !SAFE_GIT_SUBCOMMANDS.has(sub)) return false;
+    // The subcommand must come directly after git. Global options placed
+    // before it (--namespace, -c, --git-dir, --work-tree, --exec-path, -C)
+    // shift what a naive scan treats as the subcommand, e.g.
+    // "git --namespace log clean -fdx".
+    const sub = rest[0];
+    if (!sub || sub.startsWith("-") || !SAFE_GIT_SUBCOMMANDS.has(sub)) return false;
+    const args = rest.slice(1);
+    // git -c / -p after the subcommand, and anything that runs a program.
+    if (args.some((t) => (t.startsWith("-c") && !t.startsWith("--")) || t === "-p")) return false;
+    if (sub === "grep") {
+      // -O / --open-files-in-pager runs the pager (or a given program) on matches.
+      if (args.some((t) => /^-[^-]*O/.test(t))) return false;
+    }
+    if (sub === "reflog") {
+      // expire, delete and drop rewrite the reflog. Only show is read-only.
+      const action = args.find((t) => !t.startsWith("-"));
+      if (action !== undefined && action !== "show") return false;
+    }
     return true;
   }
   if (head === "date") {
@@ -166,6 +183,82 @@ export function isSafeBashCommand(command: string): boolean {
   if (!COMMAND_WORD.test(head)) return false;
   if (!SAFE_BASH_COMMANDS.has(head)) return false;
   return argsAreSafe(head, tokens.slice(1));
+}
+
+/**
+ * Resolve a path the way the filesystem would, following symlinks on the
+ * deepest existing part, so a symlink that points into the host config
+ * directory is seen for what it is.
+ */
+function canonicalPath(p: string): string {
+  let cur = resolve(p);
+  const tail: string[] = [];
+  for (let i = 0; i < 64; i++) {
+    try {
+      const real = realpathSync(cur);
+      return tail.length ? join(real, ...tail) : real;
+    } catch {
+      // A dangling symlink still names its target.
+      try {
+        if (lstatSync(cur).isSymbolicLink()) return canonicalPath(resolve(dirname(cur), readlinkSync(cur)));
+      } catch {
+        // missing component
+      }
+      const parent = dirname(cur);
+      if (parent === cur) return resolve(p);
+      tail.unshift(basename(cur));
+      cur = parent;
+    }
+  }
+  return resolve(p);
+}
+
+/** Host directories that hold the gateway token (config.json) and state. */
+export function hostSecretDirs(dataDir?: string, configPath?: string): string[] {
+  const dirs = new Set<string>([join(homedir(), ".grok-dispatch")]);
+  if (dataDir?.trim()) dirs.add(resolve(dataDir));
+  const cfg = configPath ?? process.env.GROK_DISPATCH_CONFIG;
+  if (cfg?.trim()) dirs.add(dirname(resolve(cfg)));
+  return [...dirs];
+}
+
+function expandToken(token: string, cwd: string): string | null {
+  let t = token;
+  if (t === "~" || t.startsWith("~/")) t = join(homedir(), t.slice(1));
+  else if (t.startsWith("~")) return null; // ~otheruser: unknown, treat cautiously below
+  if (!isAbsolute(t)) t = resolve(cwd || process.cwd(), t);
+  return t;
+}
+
+function insideAny(p: string, dirs: string[]): boolean {
+  const c = canonicalPath(p);
+  return dirs.some((d) => {
+    const dd = canonicalPath(d);
+    return c === dd || c.startsWith(dd.endsWith(sep) ? dd : dd + sep);
+  });
+}
+
+/**
+ * True when a Bash command names the host config/state directory, by
+ * literal text (.grok-dispatch, ~, $HOME is already refused by the strict
+ * parser) or after resolving each argument against the session cwd,
+ * including symlinks and ../ traversal.
+ */
+export function bashReferencesHostSecrets(command: string, cwd: string, dirs: string[]): boolean {
+  if (/\.grok-dispatch/.test(command)) return true;
+  for (const raw of command.trim().split(/ +/).filter(Boolean).slice(1)) {
+    const tok = raw.includes("=") ? raw.slice(raw.indexOf("=") + 1) : raw;
+    const candidate = tok.startsWith("-") && tok.includes("=") ? tok : tok;
+    if (candidate.startsWith("~") && !candidate.startsWith("~/") && candidate !== "~") return true;
+    const p = expandToken(candidate, cwd);
+    if (p && insideAny(p, dirs)) return true;
+    // Glued forms such as --file=../x
+    if (tok.includes("/")) {
+      const q = expandToken(tok, cwd);
+      if (q && insideAny(q, dirs)) return true;
+    }
+  }
+  return false;
 }
 
 /**

@@ -38,7 +38,7 @@ import { BotScheduler } from "../bot/scheduler.js";
 
 const execFileAsync = promisify(execFile);
 
-import { APPROVAL_SWEEP_INTERVAL_MS, DEFAULT_APPROVAL_TTL_MS, botTaggedTitle, buildOrphanedApprovalResumePrompt, claudeApprovalSignature, composeGrokOpeningPrompt, expiresInIso, grokApprovalSignature, isSafeBashCommand, lastUserTextIs, matchesProfileAllowlist, now, shortTitle, shouldFlipToIdleAfterTurn, toolNameFromParkedApproval } from "./session-helpers.js";
+import { APPROVAL_SWEEP_INTERVAL_MS, DEFAULT_APPROVAL_TTL_MS, botTaggedTitle, buildOrphanedApprovalResumePrompt, claudeApprovalSignature, composeGrokOpeningPrompt, expiresInIso, grokApprovalSignature, bashReferencesHostSecrets, hostSecretDirs, isSafeBashCommand, lastUserTextIs, matchesProfileAllowlist, now, shortTitle, shouldFlipToIdleAfterTurn, toolNameFromParkedApproval } from "./session-helpers.js";
 import { findClaudeTranscriptPath, findPendingAskUserTool, isGrokExitPlanApproval, mapAgentExitError, materializeImagesInCwd, normalizeImages, rawIsExitPlan, savePromptImagesForSession } from "./session-support.js";
 import type { BotRunState, ClaudeHookApproval, LiveSession } from "./session-helpers.js";
 // Public helpers stay importable from here (tests, other modules).
@@ -1014,7 +1014,10 @@ export class SessionManager extends EventEmitter {
     // need to bother the phone.
     if (body.toolName.toLowerCase() === "bash") {
       const cmd = String((body.toolInput as { command?: unknown } | undefined)?.command ?? "");
-      if (isSafeBashCommand(cmd)) {
+      if (
+        isSafeBashCommand(cmd) &&
+        !bashReferencesHostSecrets(cmd, session.cwd ?? "", hostSecretDirs(this.config.dataDir))
+      ) {
         approval.status = "approved";
         console.log(
           `[approvals] auto-approve safe-bash session=${body.sessionId.slice(0, 8)} cmd="${cmd.slice(0, 80)}"`,

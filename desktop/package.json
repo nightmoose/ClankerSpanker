@@ -92,5 +92,11 @@
       "icon": "resources/icon.png"
     }
   },
-  "allowScripts": {}
+  "allowScripts": {},
+  "overrides": {
+    "tar": "^8.1.12",
+    "plist": "^5.2.2",
+    "minimatch": "^11.0.21",
+    "semver": "^7.8.6"
+  }
 }

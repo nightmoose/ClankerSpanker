@@ -101,3 +101,4 @@ Each of those already had one meaning in a merged commit and in the code. The de
 | 070 | [Opt-in per-job sandbox](070-per-job-sandbox.md) | Shipped |
 | 071 | [Phone approval inside a per-job sandbox](071-sandbox-approval-channel.md) | Shipped |
 | 072 | [MCP gateway for remote coding tasks](072-mcp-gateway.md) | Draft |
+| 073 | [Keep the host token out of every Claude child](073-claude-child-env-no-host-token.md) | Draft |

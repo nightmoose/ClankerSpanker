@@ -104,7 +104,7 @@ export class ClaudeRunner extends EventEmitter {
     let approvalSocket: string | undefined;
     let readOnlyFiles: string[] | undefined;
     try {
-      if (sandboxed && this.opts.requirePhoneApproval) {
+      if (this.opts.requirePhoneApproval) {
         const node = sandboxNodeFiles();
         const broker = await startApprovalBroker({
           sessionId: this.opts.dispatchSessionId,
@@ -116,10 +116,16 @@ export class ClaudeRunner extends EventEmitter {
         });
         this.approvalBroker = broker;
         settingsDir = broker.directory;
-        const sockForHook = process.platform === "linux" ? SANDBOX_APPROVAL_SOCK : broker.socketPath;
+        // Inside the Linux jail the host socket is bind-mounted at a fixed
+        // path. An unsandboxed hook (and macOS sandbox-exec, which shares the
+        // host filesystem) connects to the host socket path directly.
+        const sockForHook =
+          sandboxed && process.platform === "linux" ? SANDBOX_APPROVAL_SOCK : broker.socketPath;
         channel = { approvalSock: sockForHook, nodeBin: node.nodeBin };
         approvalSocket = broker.socketPath;
-        readOnlyFiles = [join(settingsDir, "pretool-approval.mjs"), ...node.readOnlyFiles];
+        if (sandboxed) {
+          readOnlyFiles = [join(settingsDir, "pretool-approval.mjs"), ...node.readOnlyFiles];
+        }
       }
       const settingsPath = this.writeSettings(settingsDir, channel);
       if (readOnlyFiles) readOnlyFiles.push(settingsPath);
@@ -636,8 +642,39 @@ export function buildClaudeHookSettings(
 }
 
 /**
+ * Host environment variables that a Claude turn never needs and that may
+ * carry credentials for the gateway or other services. Dropped from the
+ * unsandboxed child unless the profile sets them explicitly.
+ */
+const SENSITIVE_ENV_NAME =
+  /(TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|_KEY|APIKEY|CREDENTIALS?|AUTH)/i;
+/** Provider credentials Claude Code itself can use. */
+const CLAUDE_PROVIDER_ENV = new Set([
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+]);
+
+export function scrubHostEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (key.startsWith("CLAUDE_DISPATCH_") || key.startsWith("GROK_DISPATCH_")) continue;
+    if (key === "CLAUDE_APPROVAL_SOCK") continue;
+    if (SENSITIVE_ENV_NAME.test(key) && !CLAUDE_PROVIDER_ENV.has(key)) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+/**
  * Env for one model-CLI turn. A sandboxed turn keeps the allow-list only.
- * The host token is set on the unsandboxed path and omitted from the jail.
+ * The unsandboxed turn inherits the host environment with gateway and other
+ * unrelated secrets removed. Neither path receives the host token: the
+ * PreToolUse approval hook talks to the host only through the approval
+ * socket (RFC-071), which can create and poll approvals and nothing else.
  */
 export function claudeChildEnv(opts: {
   sandbox?: boolean;
@@ -649,13 +686,14 @@ export function claudeChildEnv(opts: {
   if (opts.sandbox === true) {
     return explicitChildEnv({ ...(opts.profileEnv ?? {}), CI: "1" });
   }
+  const profileEnv = { ...(opts.profileEnv ?? {}) };
+  for (const key of Object.keys(profileEnv)) {
+    if (key.startsWith("CLAUDE_DISPATCH_") || key === "CLAUDE_APPROVAL_SOCK") delete profileEnv[key];
+  }
   return {
-    ...process.env,
-    ...(opts.profileEnv ?? {}),
+    ...scrubHostEnv(process.env),
+    ...profileEnv,
     PATH: agentPathEnv(),
-    CLAUDE_DISPATCH_SESSION_ID: opts.dispatchSessionId,
-    CLAUDE_DISPATCH_HOST: opts.hostBaseUrl,
-    CLAUDE_DISPATCH_TOKEN: opts.hostToken,
     CI: "1",
   };
 }

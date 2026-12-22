@@ -151,6 +151,7 @@ Setup, the token, and the connector fields: **[docs/MCP-GATEWAY.md](docs/MCP-GAT
   `ANTIGRAVITY_REQUIRE_PERMISSIONS=1` in the profile's env to require permissions (shell
   tools are then refused).
 - `host/src/auth.ts` is the security boundary (constant-time compare; empty token authorizes nobody)
+- **Threat model (unsandboxed vs. sandboxed):** By default, agent sessions run **unsandboxed as your OS user** — treat unsandboxed mode as trusted local execution (phone approvals are a human-in-the-loop guardrail, not an OS security boundary). Enable the opt-in per-job sandbox (RFC-070) when you want an OS isolation boundary restricting filesystem access away from `~/.grok-dispatch` and other user files.
 
 ## Contributing
 

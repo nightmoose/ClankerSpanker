@@ -112,8 +112,25 @@ function isInsideSecret(p: string): boolean {
   return target === root || target.startsWith(root + path.sep);
 }
 
+/**
+ * True when the host config directory (host token, profile secrets) lies
+ * inside p. $ind-mounting such a directory read-write or read-only would
+ * expose the secrets directory underneath it, for example cwd=$HOME or
+ * cwd=/home.
+ */
+function containsSecret(p: string): boolean {
+  const root = real(hostConfigRoot());
+  const target = real(p);
+  return root === target || root.startsWith(target.endsWith(path.sep) ? target : target + path.sep);
+}
+
 function assertRwMount(p: string, label: string): string {
   const target = real(p);
+  if (containsSecret(target)) {
+    throw new SandboxUnavailableError(
+      `refusing to mount ${label} ${target}: it contains the host config directory`,
+    );
+  }
   if (isInsideSecret(target)) {
     throw new SandboxUnavailableError(`refusing to mount the host config directory (${label})`);
   }
@@ -122,7 +139,7 @@ function assertRwMount(p: string, label: string): string {
 
 function assertRoMount(p: string): string | null {
   const target = real(p);
-  if (isSecretRoot(target)) return null;
+  if (isSecretRoot(target) || containsSecret(target)) return null;
   if (!statExists(target)) return null;
   return target;
 }
@@ -327,7 +344,11 @@ if [ -f "$envfile" ]; then
 fi
 rm -f "$envfile"
 env_args+=(HOME=/home/sandbox TMPDIR=/tmp)
-exec chroot "$root" /usr/bin/env -i "\${env_args[@]}" \
+# chroot does not change the working directory. If the caller's cwd stayed
+# outside the new root, relative paths such as ../.. would resolve against
+# the host tree. Enter the new root first and chroot into ".".
+cd "$root" || exit 1
+exec chroot . /usr/bin/env -i "\${env_args[@]}" \
   /bin/bash -c 'cd "$1" && shift && exec "$@"' bash "$cwd" "$@"
 `;
 

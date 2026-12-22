@@ -2129,10 +2129,20 @@ function boot() {
   // Prefer token from ?token= once (setup flow)
   const q = new URLSearchParams(location.search);
   const openUpdate = q.get("update") === "1";
-  if (q.get("token")) {
-    state.token = q.get("token");
+  // The setup page passes the token in the URL fragment (#token=), which the
+  // browser never sends to the server. ?token= is still read for old links.
+  const frag = new URLSearchParams((location.hash || "").replace(/^#/, ""));
+  const urlToken = frag.get("token") || q.get("token");
+  if (urlToken) {
+    state.token = urlToken;
     saveTokenForCurrentURL();
-    history.replaceState({}, "", location.pathname);
+    if (frag.has("token")) {
+      frag.delete("token");
+      const rest = frag.toString();
+      history.replaceState({}, "", location.pathname + location.search + (rest ? "#" + rest : ""));
+    } else {
+      history.replaceState({}, "", location.pathname);
+    }
   }
 
   const start = () => {

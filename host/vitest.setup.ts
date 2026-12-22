@@ -8,3 +8,6 @@ import { join } from "node:path";
 if (!process.env.GROK_DISPATCH_CONFIG) {
   process.env.GROK_DISPATCH_CONFIG = join(mkdtempSync(join(tmpdir(), "cs-test-config-")), "config.json");
 }
+
+// Readiness: provider tests must not depend on an ambient xAI key in the environment.
+delete process.env.XAI_API_KEY;

@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { extname, join, normalize, resolve, dirname } from "node:path";
+import { extname, join, normalize, resolve, dirname, sep, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { URL } from "node:url";
 import { hostname as osHostname } from "node:os";
@@ -66,6 +66,7 @@ import {
 import {
   NATIVE_ONLY_PATHS,
   corsHeadersFor,
+  isAllowedRequestHost,
   isTrustedLocalPageRequest,
   isForeignBrowserOrigin,
   nativeOnlyRefusal,
@@ -94,7 +95,7 @@ export function wsUpgradeAuthorized(
   tickets: WsTicketStore,
 ): boolean {
   if (isAuthorized(req as IncomingMessage, config as HostConfigFile)) return true;
-  const url = new URL(req.url ?? "", "http://localhost");
+  const url = parseRequestUrl(req.url, undefined) ?? new URL("http://localhost/");
   if (tickets.consume(url.searchParams.get("ticket"))) return true;
   const legacy = url.searchParams.get("token");
   if (legacy && isLocalMachineRequest(req) && !isForeignBrowserOrigin(req)) {
@@ -141,6 +142,11 @@ function isLocalMachineReq(req: IncomingMessage): boolean {
 export function startServer(config: HostConfigFile, manager: SessionManager, bots?: BotRuntime) {
   const remoteLog = new RemoteRequestLog();
   const onRequest = async (req: IncomingMessage, res: ServerResponse) => {
+    // DNS-rebinding defense: refuse a Host header that does not name this machine.
+    if (!isAllowedRequestHost(req.headers.host, config.allowedHosts ?? [])) {
+      json(res, 403, { error: "Forbidden", message: "Host header is not allowed" });
+      return;
+    }
     if (!isLocalMachineReq(req)) {
       const started = Date.now();
       res.once("finish", () => {
@@ -158,6 +164,13 @@ export function startServer(config: HostConfigFile, manager: SessionManager, bot
     try {
       await handleHttp(req, res, config, manager, bots);
     } catch (err) {
+      if (err instanceof BodyTooLargeError) {
+        if (!res.headersSent) {
+          res.setHeader("Connection", "close");
+          json(res, 413, { error: "Payload Too Large", message: `Request body exceeds ${MAX_JSON_BODY_BYTES} bytes` });
+        }
+        return;
+      }
       console.error("[http]", err);
       if (!res.headersSent) {
         json(res, 500, { error: err instanceof Error ? err.message : String(err) });
@@ -175,7 +188,16 @@ export function startServer(config: HostConfigFile, manager: SessionManager, bot
   const localClients = new Set<WsClient>();
 
   const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const pathname = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`).pathname;
+    if (!isAllowedRequestHost(req.headers.host, config.allowedHosts ?? [])) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    const parsed = parseRequestUrl(req.url, req.headers.host);
+    if (!parsed) {
+      socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    const pathname = parsed.pathname;
     if (pathname === "/ws/terminal") {
       // RFC-065: a login shell is native-only, like POST /exec (RFC-060).
       // Every client opens it from the gateway's own /app/terminal.html, so
@@ -205,7 +227,7 @@ export function startServer(config: HostConfigFile, manager: SessionManager, bot
       ws.close(4401, "Unauthorized");
       return;
     }
-    const url = new URL(req.url ?? "", `http://${req.headers.host ?? "localhost"}`);
+    const url = parseRequestUrl(req.url, req.headers.host) ?? new URL("http://localhost/");
     const cols = Number(url.searchParams.get("cols") || "80");
     const rows = Number(url.searchParams.get("rows") || "24");
     terminals.attach(ws, { cols, rows });
@@ -316,7 +338,7 @@ export function startServer(config: HostConfigFile, manager: SessionManager, bot
   if (config.serveBindPort !== undefined) {
     const servePort = config.serveBindPort;
     const srv = createServer((req, res) => {
-      const path = new URL(req.url ?? "/", "http://localhost").pathname;
+      const path = (parseRequestUrl(req.url, undefined) ?? new URL("http://localhost/")).pathname;
       const gate = serveListenerGate(req.headers, path);
       if (!gate.ok) {
         json(res, gate.status, { error: gate.status === 403 ? "Forbidden" : "Not Found", message: gate.message });
@@ -379,6 +401,25 @@ export function startServer(config: HostConfigFile, manager: SessionManager, bot
   return { listeners, serveListener, wss, shutdown };
 }
 
+/**
+ * Parse a request target against the Host header without throwing. A
+ * malformed Host (for example "[" or "bad host") or request target (for
+ * example "//[") makes new URL throw; callers answer 400 instead.
+ */
+export function parseRequestUrl(reqUrl: string | undefined, host: string | undefined): URL | null {
+  const h = (host ?? "localhost").trim() || "localhost";
+  try {
+    return new URL(reqUrl ?? "/", `http://${h}`);
+  } catch {
+    try {
+      // Fall back to a fixed base when only the Host header is unusable.
+      return new URL(reqUrl ?? "/", "http://localhost");
+    } catch {
+      return null;
+    }
+  }
+}
+
 function firstHeaderValue(v: string | string[] | undefined): string | undefined {
   if (Array.isArray(v)) return v[0];
   return v;
@@ -391,7 +432,11 @@ async function handleHttp(
   manager: SessionManager,
   bots?: BotRuntime,
 ): Promise<void> {
-  const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+  const url = parseRequestUrl(req.url, req.headers.host);
+  if (!url) {
+    json(res, 400, { error: "Bad Request", message: "Malformed request URL or Host header" });
+    return;
+  }
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = (req.method ?? "GET").toUpperCase();
 
@@ -484,6 +529,7 @@ async function handleHttp(
         `Signed in to <strong>${escapeHtml(done.serverName)}</strong> for profile <strong>${escapeHtml(done.profileId)}</strong>. You can close this tab.`,
       );
     } catch (e) {
+      if (e instanceof BodyTooLargeError) throw e;
       htmlPage(
         res,
         400,
@@ -608,6 +654,7 @@ async function handleHttp(
       saveConfig(config);
       json(res, 201, { project: created, warnings: projectOverlapWarnings(created, existing) });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -661,6 +708,7 @@ async function handleHttp(
       saveConfig(config);
       json(res, 200, { project: merged, warnings: projectOverlapWarnings(merged, projects) });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -682,7 +730,7 @@ async function handleHttp(
       try {
         const attachDir = projectAttachmentsDir(config.dataDir, id);
         for (const att of projects[idx]?.attachments ?? []) {
-          try { unlinkSync(join(attachDir, att.filename)); } catch { /* ignore */ }
+          try { const t = storedAttachmentPath(attachDir, att.filename); if (t) unlinkSync(t); } catch { /* ignore */ }
         }
       } catch { /* ignore */ }
       projectSecrets.removeAllForProject(config, id);
@@ -761,6 +809,7 @@ async function handleHttp(
       saveConfig(config);
       json(res, 200, { project: projects[idx] });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -842,6 +891,7 @@ async function handleHttp(
       saveConfig(config);
       json(res, 201, { attachment });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -858,7 +908,11 @@ async function handleHttp(
       json(res, 404, { error: "Attachment not found" });
       return;
     }
-    const full = join(projectAttachmentsDir(config.dataDir, pid), att.filename);
+    const full = storedAttachmentPath(projectAttachmentsDir(config.dataDir, pid), att.filename);
+    if (!full) {
+      json(res, 404, { error: "Attachment not found" });
+      return;
+    }
     try {
       const bytes = fsReadFileSync(full);
       res.writeHead(200, {
@@ -868,6 +922,7 @@ async function handleHttp(
       });
       res.end(bytes);
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 500, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -889,7 +944,7 @@ async function handleHttp(
       json(res, 404, { error: "Attachment not found" });
       return;
     }
-    try { unlinkSync(join(projectAttachmentsDir(config.dataDir, pid), att.filename)); } catch { /* ignore */ }
+    try { const t = storedAttachmentPath(projectAttachmentsDir(config.dataDir, pid), att.filename); if (t) unlinkSync(t); } catch { /* ignore */ }
     projects[pIdx] = normalizeProject({
       ...project,
       attachments: (project.attachments ?? []).filter((a) => a.id !== aid),
@@ -954,6 +1009,7 @@ async function handleHttp(
       });
       json(res, 200, { profiles, usage: true, ...adminPayload });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 200, {
         profiles: publicProfiles(config),
         usage: false,
@@ -1018,6 +1074,7 @@ async function handleHttp(
         adminProfile: created,
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1129,6 +1186,7 @@ async function handleHttp(
         ...adminReply,
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1180,7 +1238,7 @@ async function handleHttp(
     }
     const profileId = decodeURIComponent(mcpApplyCatalogMatch[1] ?? "");
     try {
-      const body = (await readJson(req).catch(() => ({}))) as { replace?: boolean };
+      const body = (await readJson(req).catch((e: unknown) => { if (e instanceof BodyTooLargeError) throw e; return {}; })) as { replace?: boolean };
       const profiles = config.profiles ?? [];
       const idx = profiles.findIndex((p) => p.id === profileId);
       if (idx < 0) {
@@ -1203,6 +1261,7 @@ async function handleHttp(
         mcpServers: next.mcpServers ?? [],
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1238,6 +1297,7 @@ async function handleHttp(
       });
       json(res, 200, result);
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1257,6 +1317,7 @@ async function handleHttp(
       logoutMcpOAuth(config.dataDir, profileId, serverName);
       json(res, 200, { ok: true });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1274,7 +1335,8 @@ async function handleHttp(
         if (body && typeof (body as { email?: string }).email === "string") {
           email = (body as { email?: string }).email;
         }
-      } catch {
+      } catch (e) {
+        if (e instanceof BodyTooLargeError) throw e;
         /* empty body ok */
       }
       // Prefer known account email from usage file if not provided
@@ -1305,6 +1367,7 @@ async function handleHttp(
       }
       json(res, 200, result);
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, {
         ok: false,
         error: err instanceof Error ? err.message : String(err),
@@ -1322,6 +1385,7 @@ async function handleHttp(
     try {
       seedHunter(config, bots.store);
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       console.warn("[bot] seed on GET /bots failed:", err instanceof Error ? err.message : err);
     }
     json(res, 200, { bots: bots.store.list() });
@@ -1346,6 +1410,7 @@ async function handleHttp(
       const created = bots.store.create(body);
       json(res, 201, { bot: created });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1392,6 +1457,7 @@ async function handleHttp(
       const { path: cwd } = resolveProjectPath(config, bot.projectId);
       json(res, 200, { botId: bot.id, cwd, items: listOutbox(cwd) });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1417,6 +1483,7 @@ async function handleHttp(
       const updated = bots.store.update(id, body);
       json(res, 200, { bot: updated });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1439,7 +1506,7 @@ async function handleHttp(
         json(res, 409, { error: "Bot already has a running or awaiting_approval session" });
         return;
       }
-      const body = (await readJson(req).catch(() => ({}))) as { note?: string };
+      const body = (await readJson(req).catch((e: unknown) => { if (e instanceof BodyTooLargeError) throw e; return {}; })) as { note?: string };
       const session = await manager.fireBot(bot, body.note);
       bots.store.update(bot.id, {
         lastRunAt: new Date().toISOString(),
@@ -1447,6 +1514,7 @@ async function handleHttp(
       });
       json(res, 202, { session: manager.store.toSummary(session, true), bot: bots.store.get(bot.id) });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1469,6 +1537,7 @@ async function handleHttp(
         try {
           await manager.cancel(sessionId);
         } catch (err) {
+          if (err instanceof BodyTooLargeError) throw err;
           console.warn(
             `[bots] cancel failed for session=${sessionId} bot=${id}:`,
             err instanceof Error ? err.message : err,
@@ -1482,6 +1551,7 @@ async function handleHttp(
       }
       json(res, 200, { ok: true });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1500,6 +1570,7 @@ async function handleHttp(
       try {
         manager.syncGrokDiskSessions(200);
       } catch (err) {
+        if (err instanceof BodyTooLargeError) throw err;
         console.warn("[sessions] disk import failed:", err);
       }
     }
@@ -1707,6 +1778,7 @@ async function handleHttp(
       const result = await manager.diff(id);
       json(res, 200, result);
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 404, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1719,6 +1791,7 @@ async function handleHttp(
     try {
       json(res, 200, { files: manager.listFiles(id) });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 404, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1732,6 +1805,7 @@ async function handleHttp(
     try {
       json(res, 200, manager.readFile(id, filePath));
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       const code = /not found/i.test(msg) ? 404 : /outside/i.test(msg) ? 403 : 400;
       json(res, code, { error: msg });
@@ -1752,6 +1826,7 @@ async function handleHttp(
         manager.store.toDetail(session, manager.getPendingApproval(id), manager.getPendingQuestion(id)),
       );
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1794,6 +1869,7 @@ async function handleHttp(
       });
       json(res, 200, result);
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       if (err instanceof SandboxUnavailableError) {
         json(res, 400, { error: err.message });
         return;
@@ -1826,6 +1902,7 @@ async function handleHttp(
       }
       json(res, 201, manager.store.toDetail(session, null));
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1841,6 +1918,7 @@ async function handleHttp(
         isLive: manager.isLive(session.id),
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1862,6 +1940,7 @@ async function handleHttp(
         antigravityConversationId: session.antigravityConversationId,
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1883,6 +1962,7 @@ async function handleHttp(
         claudeSessionId: session.claudeSessionId,
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1911,6 +1991,7 @@ async function handleHttp(
       });
       json(res, 201, { approvalId: approval.id });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1950,6 +2031,7 @@ async function handleHttp(
         isLive: manager.isLive(id),
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1971,6 +2053,7 @@ async function handleHttp(
         isLive: manager.isLive(id),
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -1992,6 +2075,7 @@ async function handleHttp(
       );
       json(res, 200, manager.store.toDetail(session, manager.getPendingApproval(id)));
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2012,6 +2096,7 @@ async function handleHttp(
       );
       json(res, 200, manager.store.toDetail(session, manager.getPendingApproval(id)));
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2027,6 +2112,7 @@ async function handleHttp(
       const session = await manager.closeAsDone(id);
       json(res, 200, manager.store.toDetail(session, null));
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2043,6 +2129,7 @@ async function handleHttp(
       await manager.deleteSession(id);
       json(res, 200, { ok: true });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2056,6 +2143,7 @@ async function handleHttp(
       const session = await manager.cancel(id);
       json(res, 200, manager.store.toDetail(session, null));
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2085,6 +2173,7 @@ async function handleHttp(
       });
       json(res, 201, { task });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2109,6 +2198,7 @@ async function handleHttp(
         json(res, 200, { ok: true });
       }
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2126,6 +2216,7 @@ async function handleHttp(
       });
       json(res, 201, { note });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2147,6 +2238,7 @@ async function handleHttp(
         json(res, 200, { ok: true });
       }
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2169,6 +2261,7 @@ async function handleHttp(
         isLive: manager.isLive(id),
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2191,6 +2284,7 @@ async function handleHttp(
         isLive: manager.isLive(id),
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2214,6 +2308,7 @@ async function handleHttp(
         claudeSessionId: session.claudeSessionId,
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2223,7 +2318,7 @@ async function handleHttp(
   const reincarnateMatch = /^\/sessions\/([^/]+)\/reincarnate$/.exec(path);
   if (method === "POST" && reincarnateMatch) {
     const id = decodeURIComponent(reincarnateMatch[1]!);
-    const body = (await readJson(req).catch(() => ({}))) as {
+    const body = (await readJson(req).catch((e: unknown) => { if (e instanceof BodyTooLargeError) throw e; return {}; })) as {
       profileId?: string;
       title?: string;
       note?: string;
@@ -2241,6 +2336,7 @@ async function handleHttp(
         reincarnatedFrom: id,
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2250,7 +2346,7 @@ async function handleHttp(
   const reviewMatch = /^\/sessions\/([^/]+)\/review$/.exec(path);
   if (method === "POST" && reviewMatch) {
     const id = decodeURIComponent(reviewMatch[1]!);
-    const body = (await readJson(req).catch(() => ({}))) as ReviewWorkRequest;
+    const body = (await readJson(req).catch((e: unknown) => { if (e instanceof BodyTooLargeError) throw e; return {}; })) as ReviewWorkRequest;
     try {
       const session = await manager.reviewWork(id, body ?? {});
       json(res, 201, {
@@ -2264,6 +2360,7 @@ async function handleHttp(
         reviewedFrom: id,
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2284,6 +2381,7 @@ async function handleHttp(
         isLive: manager.isLive(id),
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2304,6 +2402,7 @@ async function handleHttp(
         isLive: manager.isLive(id),
       });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2338,6 +2437,7 @@ async function handleHttp(
       });
       json(res, 200, { ok: true, token: device.token.slice(0, 8), name: device.name });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2350,6 +2450,7 @@ async function handleHttp(
       const ok = unregisterPushDevice(config.dataDir, String(body.token ?? ""));
       json(res, 200, { ok });
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2361,6 +2462,7 @@ async function handleHttp(
       const result = await sendTestPush(config);
       json(res, result.error && !result.sent ? 400 : 200, result);
     } catch (err) {
+      if (err instanceof BodyTooLargeError) throw err;
       json(res, 500, { error: err instanceof Error ? err.message : String(err) });
     }
     return;
@@ -2447,11 +2549,16 @@ function writeProjectAttachment(
 ): ProjectAttachment {
   const id = randomUUID();
   const ext = extForMime(body.mimeType);
-  const filename = body.filename?.trim() || `${id}${ext ? "." + ext : ""}`;
+  const filename = safeAttachmentFilename(body.filename, `${id}${ext ? "." + ext : ""}`);
   const bytes = Buffer.from(body.data, "base64");
   const dir = projectAttachmentsDir(config.dataDir, projectId);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, filename), bytes);
+  // Containment: the resolved target must be a direct child of the attachments dir.
+  const target = resolve(dir, filename);
+  if (dirname(target) !== resolve(dir)) {
+    throw new Error("Invalid attachment filename");
+  }
+  writeFileSync(target, bytes);
   return {
     id,
     filename,
@@ -2462,6 +2569,29 @@ function writeProjectAttachment(
     fromSessionId: body.fromSessionId,
     note: body.note,
   };
+}
+
+/**
+ * Attachment filenames are stored on disk and later joined back onto the
+ * attachments directory for reads and deletes, so they must be a single,
+ * plain path segment. Anything else (separators, "..", NUL, leading dot,
+ * odd characters) falls back to the generated name.
+ */
+export function safeAttachmentFilename(requested: unknown, fallback: string): string {
+  if (typeof requested !== "string") return fallback;
+  const name = requested.trim();
+  if (!name || name === "." || name === "..") return fallback;
+  if (name !== basename(name)) return fallback;
+  if (/[\\/\u0000-\u001f\u007f]/.test(name)) return fallback;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._ -]{0,199}$/.test(name)) return fallback;
+  return name;
+}
+
+/** A stored attachment filename is only used if it is still a plain segment. */
+function storedAttachmentPath(dir: string, filename: string): string | null {
+  if (safeAttachmentFilename(filename, "") !== filename) return null;
+  const target = resolve(dir, filename);
+  return dirname(target) === resolve(dir) ? target : null;
 }
 
 function extForMime(mime: string): string {
@@ -2525,6 +2655,17 @@ function requestHost(req: Pick<IncomingMessage, "headers">, config: HostConfigFi
   return preferredClientHost(config.bindPort);
 }
 
+/** The loopback Host header of this request (with port), or null. */
+function loopbackHostHeader(req: Pick<IncomingMessage, "headers">): string | null {
+  const h = req.headers.host?.trim();
+  if (!h) return null;
+  const lower = h.toLowerCase();
+  if (lower.startsWith("127.") || lower === "localhost" || lower.startsWith("localhost:") || lower.startsWith("[::1]")) {
+    return h;
+  }
+  return null;
+}
+
 export function connectPayload(config: HostConfigFile, req: Pick<IncomingMessage, "headers">) {
   const host = requestHost(req, config);
   const hostURL = `http://${host}`;
@@ -2535,7 +2676,10 @@ export function connectPayload(config: HostConfigFile, req: Pick<IncomingMessage
     deepLink:
       `clankerspanker://configure?url=${encodeURIComponent(hostURL)}` +
       `&token=${encodeURIComponent(config.hostToken)}&name=${encodeURIComponent(name)}`,
-    webApp: `${hostURL}/app/`,
+    // The browser UI button is opened on this machine, so keep the loopback
+    // address the browser used. hostURL rewrites loopback to a LAN/Tailscale
+    // address for phones, which the default "auto" bind does not listen on.
+    webApp: `http://${loopbackHostHeader(req) ?? host}/app/`,
     note: "Scan the QR code on /setup with the phone, or paste hostURL + hostToken into the app.",
   };
 }
@@ -2546,7 +2690,7 @@ function serveWebStatic(req: IncomingMessage, res: ServerResponse, path: string)
   // prevent path traversal
   rel = normalize(rel).replace(/^(\.\.(\/|\\|$))+/, "");
   const filePath = resolve(WEB_ROOT, rel);
-  if (!filePath.startsWith(resolve(WEB_ROOT))) {
+  if (filePath !== resolve(WEB_ROOT) && !filePath.startsWith(resolve(WEB_ROOT) + sep)) {
     res.writeHead(403).end("Forbidden");
     return true;
   }
@@ -2620,7 +2764,7 @@ async function setupHtml(config: HostConfigFile, req: IncomingMessage): Promise<
     <p>Point the iPhone camera at this code and tap the banner. The app asks before it adds (or updates) this host.</p>
   </div>
 
-  <a class="btn" href="${escapeHtml(webApp)}?token=${encodeURIComponent(token)}">Open browser UI</a>
+  <a class="btn" href="${escapeHtml(webApp)}#token=${encodeURIComponent(token)}">Open browser UI</a>
 
   <div class="card">
     <label>Update this host</label>
@@ -2726,11 +2870,44 @@ function hostnameOf(connectionString: string): string | undefined {
   }
 }
 
+/** Largest JSON request body accepted (base64 attachments included). */
+export const MAX_JSON_BODY_BYTES = 64 * 1024 * 1024;
+
+export class BodyTooLargeError extends Error {
+  constructor() {
+    super("Request body too large");
+    this.name = "BodyTooLargeError";
+  }
+}
+
 function readJson(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    req.on("data", (c) => chunks.push(c));
+    let size = 0;
+    let tooLarge = false;
+    const declared = Number(req.headers["content-length"]);
+    if (Number.isFinite(declared) && declared > MAX_JSON_BODY_BYTES) {
+      // Answer now instead of waiting for a body that may never arrive.
+      req.resume();
+      reject(new BodyTooLargeError());
+      return;
+    }
+    req.on("data", (c: Buffer) => {
+      if (tooLarge) return; // drain without buffering
+      size += c.length;
+      if (size > MAX_JSON_BODY_BYTES) {
+        tooLarge = true;
+        chunks.length = 0;
+        reject(new BodyTooLargeError());
+        return;
+      }
+      chunks.push(c);
+    });
     req.on("end", () => {
+      if (tooLarge) {
+        reject(new BodyTooLargeError());
+        return;
+      }
       if (chunks.length === 0) {
         resolve({});
         return;
@@ -2738,6 +2915,7 @@ function readJson(req: IncomingMessage): Promise<unknown> {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
       } catch (err) {
+        if (err instanceof BodyTooLargeError) throw err;
         reject(new Error("Invalid JSON body"));
       }
     });

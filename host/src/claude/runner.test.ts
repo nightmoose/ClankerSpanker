@@ -114,7 +114,7 @@ describe("phone approval channel", () => {
     else process.env.CLAUDE_BINARY = savedBinary;
   });
 
-  it("keeps the host token on the unsandboxed child and off the jailed child", () => {
+  it("keeps the host token off both the unsandboxed child and the jailed child", () => {
     const open = claudeChildEnv({
       sandbox: false,
       dispatchSessionId: "s",
@@ -122,9 +122,10 @@ describe("phone approval channel", () => {
       hostToken: "host-token-value",
       profileEnv: { PROFILE_ONLY: "yes" },
     });
-    expect(open.CLAUDE_DISPATCH_TOKEN).toBe("host-token-value");
-    expect(open.CLAUDE_DISPATCH_SESSION_ID).toBe("s");
-    expect(open.CLAUDE_DISPATCH_HOST).toBe("http://127.0.0.1:6996");
+    expect(open.CLAUDE_DISPATCH_TOKEN).toBeUndefined();
+    expect(open.CLAUDE_DISPATCH_SESSION_ID).toBeUndefined();
+    expect(open.CLAUDE_DISPATCH_HOST).toBeUndefined();
+    expect(JSON.stringify(open)).not.toContain("host-token-value");
     expect(open.PROFILE_ONLY).toBe("yes");
 
     const jailed = claudeChildEnv({
@@ -236,22 +237,32 @@ describe("phone approval channel", () => {
     }
   });
 
-  it("still passes the host token to an unsandboxed child", async () => {
+  it("keeps the host token out of an unsandboxed child and points its hook at the approval socket", async () => {
     const dir = fakeClaude(
-      'printf "%s\\n" "TOKEN:${CLAUDE_DISPATCH_TOKEN-unset}"\nprintf "%s\\n" "ARGS:$*"\n',
+      'printf "%s\n" "TOKEN:${CLAUDE_DISPATCH_TOKEN-unset}"\nprintf "%s\n" "SESSION:${CLAUDE_DISPATCH_SESSION_ID-unset}"\nprintf "%s\n" "GITHUB:${GITHUB_TOKEN-unset}"\nprintf "%s\n" "ARGS:$*"\nprev=""; for a in "$@"; do if [ "$prev" = "--settings" ]; then grep -o "approval\.sock" "$a" | head -1 | sed "s/^/SETTINGS_SOCK:/"; fi; prev=$a; done\n',
     );
-    const runner = new ClaudeRunner({
-      cwd: dir,
-      prompt: "hi",
-      dispatchSessionId: "sess-open",
-      hostBaseUrl: "http://127.0.0.1:9",
-      hostToken: "host-token-value",
-      dataDir: dir,
-      requirePhoneApproval: true,
-    });
-    const result = await runner.run();
-    expect(result.text).toContain("TOKEN:host-token-value");
-    expect(result.text).not.toContain("cs-approval.sock");
+    const prevGh = process.env.GITHUB_TOKEN;
+    process.env.GITHUB_TOKEN = "ghp-host-shell-secret";
+    try {
+      const runner = new ClaudeRunner({
+        cwd: dir,
+        prompt: "hi",
+        dispatchSessionId: "sess-open",
+        hostBaseUrl: "http://127.0.0.1:9",
+        hostToken: "host-token-value",
+        dataDir: dir,
+        requirePhoneApproval: true,
+      });
+      const result = await runner.run();
+      expect(result.text).toContain("TOKEN:unset");
+      expect(result.text).toContain("SESSION:unset");
+      expect(result.text).toContain("GITHUB:unset");
+      expect(result.text).not.toContain("host-token-value");
+      expect(result.text).toContain("SETTINGS_SOCK:approval.sock");
+    } finally {
+      if (prevGh === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = prevGh;
+    }
   });
 
   it("asks for a phone decision from inside the jail without the host token", async () => {

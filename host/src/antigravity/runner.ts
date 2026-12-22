@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 import { EventEmitter } from "node:events";
 import { findAgyBinary, killProcessTree } from "../platform.js";
 import { agentPathEnv } from "../platform.js";
+import { ANTIGRAVITY_PROVIDER_ENV, mergeScrubbedChildEnv } from "../env-scrub.js";
 import { isModelSentinel, wrapWithProfileSystemPrompt } from "../profiles.js";
 
 export interface AntigravityRunnerOptions {
@@ -127,8 +128,7 @@ export class AntigravityRunner extends EventEmitter {
       this.proc = spawn(bin, args, {
         cwd: this.opts.cwd,
         env: {
-          ...process.env,
-          ...(this.opts.profileEnv ?? {}),
+          ...mergeScrubbedChildEnv(this.opts.profileEnv, ANTIGRAVITY_PROVIDER_ENV),
           PATH: agentPathEnv(),
           // Avoid interactive auth hang in headless
           CI: "1",

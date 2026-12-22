@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { describe, expect, it } from "vitest";
 import {
+  MAX_FRAME,
   approvalSocketMode,
   callApprovalBroker,
   hostApprovalHandlers,
@@ -122,7 +123,7 @@ describe("approval broker", () => {
       const mode = approvalSocketMode(broker.socketPath);
       expect(mode.directory).toBe(0o700);
       expect(mode.socket & 0o077).toBe(0);
-      const huge = await callApprovalBroker(broker.socketPath, { op: "create", blob: "x".repeat(70_000) });
+      const huge = await callApprovalBroker(broker.socketPath, { op: "create", blob: "x".repeat(MAX_FRAME + 1024) });
       expect(huge).toEqual({ ok: false, error: "payload too large" });
       const path = broker.socketPath;
       broker.close();

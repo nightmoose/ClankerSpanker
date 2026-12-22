@@ -1,3 +1,4 @@
+import { AUTO_BIND } from "./bind-addresses.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -423,7 +424,7 @@ export function loadConfig(configPath = process.env.GROK_DISPATCH_CONFIG ?? DEFA
   const merged: HostConfigFile = {
     hostId: typeof raw.hostId === "string" && raw.hostId.trim() ? raw.hostId : randomUUID(),
     hostToken: raw.hostToken ?? randomBytes(24).toString("hex"),
-    bindHost: raw.bindHost ?? "0.0.0.0",
+    bindHost: raw.bindHost ?? AUTO_BIND, // RFC-028: a config without bindHost is not exposed to every network
     bindPort: raw.bindPort ?? 6996,
     grokBinary: raw.grokBinary ?? findGrokBinary(),
     projects,
@@ -440,6 +441,9 @@ export function loadConfig(configPath = process.env.GROK_DISPATCH_CONFIG ?? DEFA
     promptMaxMs: typeof raw.promptMaxMs === "number" ? raw.promptMaxMs : undefined,
     discoverRoots: Array.isArray(raw.discoverRoots)
       ? raw.discoverRoots.filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+      : undefined,
+    allowedHosts: Array.isArray(raw.allowedHosts)
+      ? raw.allowedHosts.filter((h): h is string => typeof h === "string" && h.trim().length > 0).map((h) => h.trim())
       : undefined,
   };
 

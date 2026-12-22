@@ -192,3 +192,44 @@ export function isForeignBrowserOrigin(req: Pick<IncomingMessage, "headers">): b
   const host = firstHeader(req.headers.host)?.trim().toLowerCase();
   return !(host && origin === `http://${host}`);
 }
+
+/**
+ * DNS-rebinding defense for every HTTP request and WebSocket upgrade.
+ *
+ * A page on http://evil.example:6996 whose DNS is re-pointed at 127.0.0.1 is
+ * treated by the browser as same-origin with this gateway, so CORS and the
+ * Origin checks above do not apply. What the browser cannot change is the
+ * Host header: it still names evil.example. So a request is only served
+ * when Host names this machine: a loopback name, one of this machine's own
+ * addresses or hostnames, a *.ts.net name (Tailscale MagicDNS / Serve; the
+ * ts.net zone is not attacker-controlled), or a name listed in
+ * allowedHosts in config.json (for example a reverse-proxy hostname).
+ *
+ * This does not restrict Origin: the hosted site
+ * (https://clankerspanker.tech) calls http://127.0.0.1:6996, so its Host is
+ * loopback and it keeps working.
+ */
+export function isAllowedRequestHost(
+  hostHeader: string | string[] | undefined,
+  allowedHosts: readonly string[] = [],
+  names: Set<string> = localHostNames(),
+): boolean {
+  const raw = firstHeader(hostHeader);
+  if (!raw) return false;
+  const h = raw.trim().toLowerCase();
+  // Reject anything that is not a plain host[:port] (no userinfo, path, spaces).
+  if (!/^(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(:\d{1,5})?$/.test(h)) return false;
+  let name = stripPort(h).replace(/\.$/, "");
+  if (name.startsWith("::ffff:") && /^\d+\.\d+\.\d+\.\d+$/.test(name.slice(7))) name = name.slice(7);
+  if (!name) return false;
+  if (name === "localhost" || name.endsWith(".localhost")) return true;
+  if (name === "::1") return true;
+  if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(name)) return true;
+  if (names.has(name)) return true;
+  if (name.endsWith(".ts.net") && name.length > ".ts.net".length) return true;
+  for (const extra of allowedHosts) {
+    const e = stripPort(String(extra ?? "").trim().toLowerCase()).replace(/\.$/, "");
+    if (e && e === name) return true;
+  }
+  return false;
+}

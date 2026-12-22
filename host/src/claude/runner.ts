@@ -887,6 +887,11 @@ async function main() {
   }
 
   const wireInput = compactToolInput(toolInput);
+  // Forward the shell's actual working directory so Bash path checks resolve
+  // relative paths against it (after an approved cd).
+  const hookCwd = typeof payload.cwd === "string" && payload.cwd.trim() && payload.cwd.length <= 4096
+    ? payload.cwd
+    : undefined;
 
   try {
     if (approvalSock) {
@@ -896,6 +901,7 @@ async function main() {
         toolName,
         title,
         toolInput: wireInput,
+        ...(hookCwd !== undefined ? { cwd: hookCwd } : {}),
       });
       if (!created || created.ok !== true || !created.approvalId) {
         log("create failed");
@@ -929,6 +935,7 @@ async function main() {
         toolName,
         title,
         toolInput: wireInput,
+        ...(hookCwd !== undefined ? { cwd: hookCwd } : {}),
       }),
     });
     if (!createRes.ok) {

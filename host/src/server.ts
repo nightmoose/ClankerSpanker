@@ -1980,6 +1980,7 @@ async function handleHttp(
       toolName?: string;
       title?: string;
       toolInput?: unknown;
+      cwd?: unknown;
     };
     try {
       if (!body.sessionId || !body.toolName) throw new Error("sessionId and toolName required");
@@ -1988,6 +1989,7 @@ async function handleHttp(
         toolName: body.toolName,
         title: body.title ?? body.toolName,
         toolInput: body.toolInput,
+        ...(typeof body.cwd === "string" ? { cwd: body.cwd } : {}),
       });
       json(res, 201, { approvalId: approval.id });
     } catch (err) {

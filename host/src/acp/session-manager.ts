@@ -977,6 +977,8 @@ export class SessionManager extends EventEmitter {
     toolName: string;
     title: string;
     toolInput?: unknown;
+    /** PreToolUse `cwd` (shell working directory); falls back to session cwd. */
+    cwd?: string;
   }): ClaudeHookApproval {
     const session = this.get(body.sessionId);
     if (!session) throw new Error("Session not found");
@@ -1015,9 +1017,13 @@ export class SessionManager extends EventEmitter {
     if (body.toolName.toLowerCase() === "bash") {
       const cmd = String((body.toolInput as { command?: unknown } | undefined)?.command ?? "");
       const secretDirs = hostSecretDirs(this.config.dataDir);
+      // Relative paths resolve against the shell's actual cwd (hook payload.cwd)
+      // when reported; containment is still checked against the project cwd.
+      const shellCwd = typeof body.cwd === "string" && body.cwd.trim() ? body.cwd : undefined;
+      const secretBase = shellCwd ?? session.cwd ?? "";
       if (
-        isSafeBashCommand(cmd, { cwd: session.cwd, protectedDirs: secretDirs }) &&
-        !bashReferencesHostSecrets(cmd, session.cwd ?? "", secretDirs)
+        isSafeBashCommand(cmd, { cwd: session.cwd, shellCwd, protectedDirs: secretDirs }) &&
+        !bashReferencesHostSecrets(cmd, secretBase, secretDirs)
       ) {
         approval.status = "approved";
         console.log(

@@ -88,7 +88,9 @@ describe("handleGrokAgentMessage (RFC-055)", () => {
     await handleGrokAgentMessage(ctx, live, {
       id: 8,
       method: "session/request_permission",
-      params: { toolCall: { title: "Read", kind: "read" } },
+      params: {
+          toolCall: { title: "Read", kind: "read", rawInput: { file_path: "/tmp/safe-project-repo/README.md" } },
+        },
     });
     expect(responses).toEqual([{ id: 8, result: { outcome: { outcome: "selected", optionId: "allow-once" } } }]);
     expect(live.pendingApprovals.size).toBe(0);

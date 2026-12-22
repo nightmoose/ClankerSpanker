@@ -257,8 +257,16 @@ describe("safeAttachmentFilename", () => {
 
 describe("isSafeBashCommand hardening", () => {
   it("still auto-approves plain read-only commands", () => {
-    for (const c of ["ls -la", "git status", "git diff HEAD~1", "ls ~", "cat README.md", "grep -n foo src", "node --version", "wc -l file.txt"]) {
+    for (const c of ["pwd", "ls -la", "git status", "git diff HEAD~1", "git log --oneline"]) {
       expect(isSafeBashCommand(c), c).toBe(true);
+    }
+    const repo = mkdtempSync(join(tmpdir(), "cs-safe-bash-"));
+    try {
+      for (const c of ["cat README.md", "grep -n foo src", "rg foo src"]) {
+        expect(isSafeBashCommand(c, { cwd: repo }), c).toBe(true);
+      }
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
     }
   });
   it("no longer auto-approves commands that can run programs or write files", () => {

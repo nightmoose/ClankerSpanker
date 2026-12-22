@@ -10,7 +10,8 @@ import path from "node:path";
  * poll that request. It cannot approve, reject, or call any other route.
  */
 
-const MAX_FRAME = 64 * 1024;
+/** Raised from 64 KiB so large Write tool approvals reach the phone while keeping memory bounded. */
+export const MAX_FRAME = 2 * 1024 * 1024;
 const MAX_TOOL_NAME = 200;
 const MAX_TITLE = 500;
 

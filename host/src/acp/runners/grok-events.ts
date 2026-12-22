@@ -9,6 +9,8 @@ import {
   drainPendingQuestionsByToolCall,
   expiresInIso,
   grokApprovalSignature,
+  hostSecretDirs,
+  isGrokReadOrSearchAutoApprovable,
   matchesProfileAllowlist,
   now,
 } from "../session-helpers.js";
@@ -411,14 +413,24 @@ async function handlePermissionRequest(
     return;
   }
 
-  // Auto-approve safe kinds (reads/searches). Do NOT include "other" if it masks questionnaires —
-  // still allow configured kinds except we already special-cased AskUser.
+  // Auto-approve safe kinds (reads/searches) ONLY when paths stay inside cwd
+  // and do not touch or contain host config directories, .env, /proc, or ~.
   if (ctx.config.autoApproveKinds.map((k) => k.toLowerCase()).includes(kind)) {
-    const allow = options.find((o) => o.kind === "allow_once" || o.kind === "allow_always") ?? options[0];
-    live.client.respond(rpcId, {
-      outcome: { outcome: "selected", optionId: allow.optionId },
-    });
-    return;
+    const pathOk =
+      kind !== "read" && kind !== "search"
+        ? true
+        : isGrokReadOrSearchAutoApprovable(
+            toolCall,
+            live.session.cwd,
+            hostSecretDirs(ctx.config.dataDir),
+          );
+    if (pathOk) {
+      const allow = options.find((o) => o.kind === "allow_once" || o.kind === "allow_always") ?? options[0];
+      live.client.respond(rpcId, {
+        outcome: { outcome: "selected", optionId: allow.optionId },
+      });
+      return;
+    }
   }
 
   // Session-scoped allowlist: user previously chose "Always this session"

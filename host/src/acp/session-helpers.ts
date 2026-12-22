@@ -21,176 +21,93 @@ export function expiresInIso(ms: number): string {
 }
 
 /**
- * Bash commands considered read-only / non-mutating. Matched against the
- * FIRST TOKEN of the command (after any leading env-var assignments like
- * `FOO=bar bash-cmd ...`). Anything matched here is auto-approved without
- * asking the phone. Curated conservatively — any command that could mutate
- * disk state, network state, or run arbitrary subshells is intentionally
- * excluded.
+ * Tiny allowlist of read-only Bash commands eligible for phone-less
+ * auto-approval. Everything outside this set goes to phone approval.
+ * Commands that read files (cat, grep, rg, ls <path>) are additionally
+ * restricted to paths that resolve via realpath strictly inside the
+ * project cwd and never touch .env, /proc, ~, or host config directories.
  */
 export const SAFE_BASH_COMMANDS: ReadonlySet<string> = new Set([
-  // Files / listing / reading
-  "ls", "pwd", "cat", "head", "tail", "wc", "file", "stat", "du", "df",
-  // less/more are interactive pagers that can run shell commands ("!cmd").
-  "readlink", "realpath", "basename", "dirname",
-  // Text search
-  "grep", "rg", "ack", "ag", "fgrep", "egrep",
-  // File search. find/fd are excluded: -exec/-delete (find) and -x/-X (fd)
-  // run arbitrary commands or remove files.
-  "locate",
-  // Git (read-only subcommands only — see SAFE_GIT_SUBCOMMANDS below)
+  "pwd",
+  "ls",
   "git",
-  // Environment / system probes
-  // command/env are excluded: both run another program given as an argument.
-  "which", "whereis", "type", "printenv",
-  "date", "uptime", "uname", "arch", "hostname", "id", "whoami",
-  "groups", "tty", "sw_vers",
-  // Process / status
-  // jobs is excluded: jobs -x runs another program.
-  "ps", "top",
-  // Simple text pipes
-  "echo", "printf", "true", "false", "test",
-  // sed (e/w commands), awk (system(), "> file"), tee (writes files) and sort
-  // (-o, --compress-program) are excluded: they can write files or run programs.
-  "uniq", "cut", "paste", "tr", "column",
-  "diff", "cmp", "md5", "shasum", "sha256sum", "md5sum",
-  // Node/Python/Ruby version probes (safe — no side effects)
-  "node", "npm", "npx", "yarn", "pnpm",
-  "python", "python3", "pip", "pip3",
-  "ruby", "gem",
-  "go",
-  "swift", "xcodebuild",
-  // Above language runtimes are ONLY safe with --version / --help style
-  // args; the full check below narrows to those.
+  "cat",
+  "grep",
+  "rg",
 ]);
 
 /**
- * Read-only git subcommands. `git <subcommand>` must be one of these to be
- * auto-approved. `git commit`, `git push`, `git pull`, `git checkout`, etc. are
- * gated because they mutate state.
+ * Only the three core read-only git subcommands are auto-approved.
+ * The subcommand must appear directly after `git` (no pre-subcommand flags).
  */
 export const SAFE_GIT_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  // branch, remote, config and stash are excluded: they can delete branches,
-  // change remotes/config (core.pager, aliases) or drop stashes.
-  "status", "diff", "log", "show", "blame",
-  "rev-parse", "describe", "shortlog", "reflog",
-  "ls-files", "ls-tree", "cat-file", "grep", "help", "--version", "version",
+  "status",
+  "diff",
+  "log",
 ]);
 
-/**
- * Commands like `node --version` are safe; `node script.js` may not be
- * (it runs arbitrary user code). Narrow the language runtimes to
- * version/help args only.
- */
-export const RUNTIME_VERSION_ONLY: ReadonlySet<string> = new Set([
-  "node", "npm", "npx", "yarn", "pnpm",
-  "python", "python3", "pip", "pip3",
-  "ruby", "gem", "go", "swift", "xcodebuild",
-]);
-
-/**
- * Return true if the given bash `command` string is safe to auto-approve.
- * We tokenize by whitespace (ignoring leading VAR=value env assignments)
- * and inspect the head. For git, require a read-only subcommand. For
- * language runtimes, require --version / -v / --help.
- */
-/**
- * Options that make an otherwise read-only command write files, run another
- * program, or open an interactive shell. Checked against every argument.
- */
 const UNSAFE_ARG_PATTERNS: ReadonlyArray<RegExp> = [
-  /^-o/, // uniq IN OUT output files
+  /^-o/,
   /^--output/,
-  /^--pre/, // rg --pre runs a preprocessor program
+  /^--pre/,
   /^--hostname-bin/,
-  /^--ext-diff/, /^--textconv/, // git diff external programs
-  /^--config-env/, /^--exec-path/, /^--paginate$/, /^--open-files-in-pager/,
-  /^--upload-pack/, /^--receive-pack/,
+  /^--ext-diff/,
+  /^--textconv/,
+  /^--config-env/,
+  /^--exec-path/,
+  /^--paginate$/,
+  /^--open-files-in-pager/,
+  /^--upload-pack/,
+  /^--receive-pack/,
+  /^--no-index$/,
 ];
 
-function argsAreSafe(head: string, rest: string[]): boolean {
-  if (rest.some((t) => UNSAFE_ARG_PATTERNS.some((re) => re.test(t)))) return false;
-  if (head === "git") {
-    // The subcommand must come directly after git. Global options placed
-    // before it (--namespace, -c, --git-dir, --work-tree, --exec-path, -C)
-    // shift what a naive scan treats as the subcommand, e.g.
-    // "git --namespace log clean -fdx".
-    const sub = rest[0];
-    if (!sub || sub.startsWith("-") || !SAFE_GIT_SUBCOMMANDS.has(sub)) return false;
-    const args = rest.slice(1);
-    // git -c / -p after the subcommand, and anything that runs a program.
-    if (args.some((t) => (t.startsWith("-c") && !t.startsWith("--")) || t === "-p")) return false;
-    if (sub === "grep") {
-      // -O / --open-files-in-pager runs the pager (or a given program) on matches.
-      if (args.some((t) => /^-[^-]*O/.test(t))) return false;
-    }
-    if (sub === "reflog") {
-      // expire, delete and drop rewrite the reflog. Only show is read-only.
-      const action = args.find((t) => !t.startsWith("-"));
-      if (action !== undefined && action !== "show") return false;
-    }
-    return true;
-  }
-  if (head === "date") {
-    // date -s / --set changes the clock.
-    if (rest.some((t) => t === "-s" || t.startsWith("--set"))) return false;
-  }
-  if (head === "file") {
-    // file -C compiles a magic database (writes .mgc).
-    if (rest.some((t) => /^-[a-zA-Z]*C/.test(t) || t === "--compile")) return false;
-  }
-  if (head === "uniq") {
-    // uniq [OPTION]... [INPUT [OUTPUT]] writes OUTPUT when two operands are given.
-    if (rest.filter((t) => !t.startsWith("-")).length > 1) return false;
-  }
-  if (head === "hostname") {
-    // hostname NAME sets the hostname; only probes are safe.
-    if (rest.some((t) => !t.startsWith("-"))) return false;
-  }
-  if (RUNTIME_VERSION_ONLY.has(head)) {
-    if (rest.length === 0) return true;
-    return rest.every((t) => /^(-v|--version|-V|--help|-h)$/.test(t));
-  }
-  return true;
-}
+const GREP_VALUE_FLAGS = new Set([
+  "-e", "--regexp",
+  "-m", "--max-count",
+  "-A", "--after-context",
+  "-B", "--before-context",
+  "-C", "--context",
+  "-g", "--glob",
+  "-t", "--type",
+  "-T", "--type-not",
+  "--include", "--exclude", "--exclude-dir",
+]);
+
+const SAFE_CAT_LONG_FLAGS = new Set([
+  "--number",
+  "--number-nonblank",
+  "--squeeze-blank",
+  "--show-ends",
+  "--show-tabs",
+  "--show-nonprinting",
+  "--show-all",
+]);
 
 /** A plain command word: no path, no quoting. */
 const COMMAND_WORD = /^[A-Za-z0-9_.+-]+$/;
 
-/**
- * Return true if the given bash command string is safe to auto-approve.
- *
- * Strict by design: the string must be ONE simple command made of plain
- * words. Anything the shell would interpret (separators, newlines, quotes,
- * escapes, expansion, globbing, redirection, grouping, comments) sends the
- * command to the phone instead. VAR=value assignments are refused because
- * they can change which program runs (PATH, LD_PRELOAD, GIT_*).
- */
-export function isSafeBashCommand(command: string): boolean {
-  if (typeof command !== "string") return false;
-  // Control characters (newline and CR are command separators), DEL, and
-  // Unicode line/paragraph separators.
-  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(command)) return false;
-  const trimmed = command.trim();
-  if (!trimmed) return false;
-  // Shell metacharacters, quoting, expansion, globbing, grouping, history, comments.
-  if (/[;&|<>(){}\[\]$'"\\`!#*?]/.test(trimmed)) return false;
+export interface SafeBashOptions {
+  cwd?: string;
+  protectedDirs?: string[];
+  platform?: NodeJS.Platform;
+}
 
-  const tokens = trimmed.split(/ +/).filter(Boolean);
-  if (tokens.length === 0) return false;
-  if (tokens.some((t) => t.includes("="))) return false;
-  const head = tokens[0]!;
-  if (!COMMAND_WORD.test(head)) return false;
-  if (!SAFE_BASH_COMMANDS.has(head)) return false;
-  return argsAreSafe(head, tokens.slice(1));
+export function isCaseInsensitivePlatform(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === "darwin" || platform === "win32";
+}
+
+function normForCompare(p: string, platform: NodeJS.Platform = process.platform): string {
+  return isCaseInsensitivePlatform(platform) ? p.toLowerCase() : p;
 }
 
 /**
  * Resolve a path the way the filesystem would, following symlinks on the
- * deepest existing part, so a symlink that points into the host config
- * directory is seen for what it is.
+ * deepest existing part, so a symlink that points outside cwd or into the
+ * host config directory is seen for what it is.
  */
-function canonicalPath(p: string): string {
+export function canonicalPath(p: string, depth = 0): string {
+  if (depth > 32) return resolve(p);
   let cur = resolve(p);
   const tail: string[] = [];
   for (let i = 0; i < 64; i++) {
@@ -198,9 +115,12 @@ function canonicalPath(p: string): string {
       const real = realpathSync(cur);
       return tail.length ? join(real, ...tail) : real;
     } catch {
-      // A dangling symlink still names its target.
       try {
-        if (lstatSync(cur).isSymbolicLink()) return canonicalPath(resolve(dirname(cur), readlinkSync(cur)));
+        if (lstatSync(cur).isSymbolicLink()) {
+          const target = resolve(dirname(cur), readlinkSync(cur));
+          const resolvedTarget = canonicalPath(target, depth + 1);
+          return tail.length ? join(resolvedTarget, ...tail) : resolvedTarget;
+        }
       } catch {
         // missing component
       }
@@ -222,43 +142,322 @@ export function hostSecretDirs(dataDir?: string, configPath?: string): string[] 
   return [...dirs];
 }
 
-function expandToken(token: string, cwd: string): string | null {
-  let t = token;
-  if (t === "~" || t.startsWith("~/")) t = join(homedir(), t.slice(1));
-  else if (t.startsWith("~")) return null; // ~otheruser: unknown, treat cautiously below
-  if (!isAbsolute(t)) t = resolve(cwd || process.cwd(), t);
-  return t;
-}
-
-function insideAny(p: string, dirs: string[]): boolean {
-  const c = canonicalPath(p);
-  return dirs.some((d) => {
-    const dd = canonicalPath(d);
-    return c === dd || c.startsWith(dd.endsWith(sep) ? dd : dd + sep);
-  });
+function expandHome(token: string): string | null {
+  if (token === "~" || token.startsWith("~/")) return join(homedir(), token.slice(1));
+  if (token.startsWith("~")) return null;
+  return token;
 }
 
 /**
- * True when a Bash command names the host config/state directory, by
- * literal text (.grok-dispatch, ~, $HOME is already refused by the strict
- * parser) or after resolving each argument against the session cwd,
- * including symlinks and ../ traversal.
+ * True when `candidate` is inside `dir` OR is an ancestor that contains `dir`
+ * (e.g. searching `~` or `/` would reach `~/.grok-dispatch`).
  */
-export function bashReferencesHostSecrets(command: string, cwd: string, dirs: string[]): boolean {
-  if (/\.grok-dispatch/.test(command)) return true;
-  for (const raw of command.trim().split(/ +/).filter(Boolean).slice(1)) {
-    const tok = raw.includes("=") ? raw.slice(raw.indexOf("=") + 1) : raw;
-    const candidate = tok.startsWith("-") && tok.includes("=") ? tok : tok;
-    if (candidate.startsWith("~") && !candidate.startsWith("~/") && candidate !== "~") return true;
-    const p = expandToken(candidate, cwd);
-    if (p && insideAny(p, dirs)) return true;
-    // Glued forms such as --file=../x
-    if (tok.includes("/")) {
-      const q = expandToken(tok, cwd);
-      if (q && insideAny(q, dirs)) return true;
+export function pathInsideOrContains(
+  candidate: string,
+  dir: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const c = normForCompare(canonicalPath(candidate), platform);
+  const d = normForCompare(canonicalPath(dir), platform);
+  const dSep = d.endsWith(sep) ? d : d + sep;
+  const cSep = c.endsWith(sep) ? c : c + sep;
+  return c === d || c.startsWith(dSep) || d.startsWith(cSep);
+}
+
+export function pathTouchesOrContainsProtected(
+  value: string,
+  cwd: string,
+  dirs: string[],
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (!value) return false;
+  if (/\.grok-dispatch/i.test(value)) return true;
+  const expanded = expandHome(value);
+  if (expanded === null) return true;
+  const abs = isAbsolute(expanded) ? expanded : resolve(cwd || process.cwd(), expanded);
+  return dirs.some((d) => pathInsideOrContains(abs, d, platform));
+}
+
+function isDotEnvPath(p: string): boolean {
+  return /^\.env(\..+)?$/i.test(basename(p));
+}
+
+function isProcPath(p: string): boolean {
+  const norm = resolve(p);
+  return norm === "/proc" || norm.startsWith("/proc/");
+}
+
+function isBlockedTarget(
+  raw: string,
+  cwd: string,
+  dirs: string[],
+  platform: NodeJS.Platform,
+): boolean {
+  if (raw.startsWith("~")) return true;
+  if (/\.grok-dispatch/i.test(raw)) return true;
+  if (isDotEnvPath(raw)) return true;
+  const abs = isAbsolute(raw) ? raw : resolve(cwd, raw);
+  if (isProcPath(abs)) return true;
+  const real = canonicalPath(abs);
+  if (isDotEnvPath(real) || isProcPath(real)) return true;
+  return dirs.some((d) => pathInsideOrContains(real, d, platform));
+}
+
+export function resolvesInsideProjectCwd(
+  rawPath: string,
+  cwd: string | undefined,
+  dirs: string[],
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (!cwd?.trim()) return false;
+  if (isBlockedTarget(rawPath, cwd, dirs, platform)) return false;
+  const base = canonicalPath(cwd);
+  const abs = isAbsolute(rawPath) ? rawPath : resolve(base, rawPath);
+  const target = canonicalPath(abs);
+  if (isDotEnvPath(target) || isProcPath(target)) return false;
+  if (dirs.some((d) => pathInsideOrContains(target, d, platform))) return false;
+  const baseNorm = normForCompare(base, platform);
+  const targetNorm = normForCompare(target, platform);
+  const baseSep = baseNorm.endsWith(sep) ? baseNorm : baseNorm + sep;
+  return targetNorm === baseNorm || targetNorm.startsWith(baseSep);
+}
+
+function cwdSafeForBroadRead(
+  cwd: string | undefined,
+  dirs: string[],
+  platform: NodeJS.Platform,
+): boolean {
+  if (!cwd?.trim()) return false;
+  const real = canonicalPath(cwd);
+  if (isProcPath(real)) return false;
+  if (real === sep || real === canonicalPath(homedir())) return false;
+  return !dirs.some((d) => pathInsideOrContains(real, d, platform));
+}
+
+function checkGitArgs(
+  rest: string[],
+  cwd: string | undefined,
+  dirs: string[],
+  platform: NodeJS.Platform,
+): boolean {
+  const sub = rest[0];
+  if (!sub || sub.startsWith("-") || !SAFE_GIT_SUBCOMMANDS.has(sub)) return false;
+  const args = rest.slice(1);
+  if (args.some((t) => (t.startsWith("-c") && !t.startsWith("--")) || t === "-p")) return false;
+  let afterDashDash = false;
+  for (const t of args) {
+    if (t === "--") {
+      afterDashDash = true;
+      continue;
+    }
+    if (t.startsWith("~") || /\.grok-dispatch/i.test(t) || t.startsWith("/proc")) return false;
+    if (isDotEnvPath(t)) return false;
+    if (afterDashDash || (!t.startsWith("-") && (t.startsWith("/") || t.startsWith(".") || t.includes("/")))) {
+      if (cwd?.trim()) {
+        if (!resolvesInsideProjectCwd(t, cwd, dirs, platform)) return false;
+      } else if (t.startsWith("/") || t.startsWith("..")) {
+        return false;
+      }
     }
   }
+  return true;
+}
+
+function checkLsArgs(
+  rest: string[],
+  cwd: string | undefined,
+  dirs: string[],
+  platform: NodeJS.Platform,
+): boolean {
+  const paths: string[] = [];
+  let afterDashDash = false;
+  for (const t of rest) {
+    if (!afterDashDash && t === "--") {
+      afterDashDash = true;
+      continue;
+    }
+    if (!afterDashDash && t.startsWith("-")) continue;
+    paths.push(t);
+  }
+  if (paths.length === 0) {
+    if (!cwd?.trim()) return true;
+    return !isProcPath(canonicalPath(cwd)) && !dirs.some((d) => pathInsideOrContains(cwd, d, platform));
+  }
+  return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform));
+}
+
+function checkCatArgs(
+  rest: string[],
+  cwd: string | undefined,
+  dirs: string[],
+  platform: NodeJS.Platform,
+): boolean {
+  const paths: string[] = [];
+  let afterDashDash = false;
+  for (const t of rest) {
+    if (!afterDashDash && t === "--") {
+      afterDashDash = true;
+      continue;
+    }
+    if (!afterDashDash && t.startsWith("-")) {
+      if (/^-[nbseEtTvAu]+$/.test(t) || SAFE_CAT_LONG_FLAGS.has(t)) continue;
+      return false;
+    }
+    paths.push(t);
+  }
+  if (paths.length === 0) return false;
+  return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform));
+}
+
+function checkGrepOrRgArgs(
+  rest: string[],
+  cwd: string | undefined,
+  dirs: string[],
+  platform: NodeJS.Platform,
+): boolean {
+  const positionals: string[] = [];
+  let hasExplicitPattern = false;
+  let afterDashDash = false;
+  for (let i = 0; i < rest.length; i++) {
+    const t = rest[i]!;
+    if (!afterDashDash && t === "--") {
+      afterDashDash = true;
+      continue;
+    }
+    if (!afterDashDash && t.startsWith("-")) {
+      // Block file-reading flags (-f/--file) and symlink-following (-L/--follow).
+      if (t === "-f" || t === "--file" || /^-[^-]*f/.test(t)) return false;
+      if (t === "-L" || t === "--follow" || /^-[^-]*L/.test(t)) return false;
+      if (GREP_VALUE_FLAGS.has(t)) {
+        const val = rest[i + 1];
+        if (val === undefined) return false;
+        if (t === "-e" || t === "--regexp") hasExplicitPattern = true;
+        if (/\.grok-dispatch/i.test(val) || isDotEnvPath(val)) return false;
+        i++;
+        continue;
+      }
+      continue;
+    }
+    positionals.push(t);
+  }
+  const paths = hasExplicitPattern ? positionals : positionals.slice(1);
+  if (!hasExplicitPattern && positionals.length === 0) return false;
+  if (paths.length === 0) {
+    return cwdSafeForBroadRead(cwd, dirs, platform);
+  }
+  return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform));
+}
+
+/**
+ * Return true if the given bash command string is safe to auto-approve.
+ *
+ * Strict by design: only the tiny allowlist (pwd, ls, git status/diff/log,
+ * and project-scoped cat/grep/rg) is auto-approved. Anything else — shell
+ * metacharacters, quoting, redirection, .env, /proc, ~, protected dirs, or
+ * paths resolving outside cwd — goes to phone approval.
+ */
+export function isSafeBashCommand(command: string, opts?: SafeBashOptions): boolean {
+  if (typeof command !== "string") return false;
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(command)) return false;
+  const trimmed = command.trim();
+  if (!trimmed) return false;
+  if (/[;&|<>(){}\[\]$'"\\`!#*?]/.test(trimmed)) return false;
+
+  const tokens = trimmed.split(/ +/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  if (tokens.some((t) => t.includes("="))) return false;
+  const head = tokens[0]!;
+  if (!COMMAND_WORD.test(head)) return false;
+  if (!SAFE_BASH_COMMANDS.has(head)) return false;
+
+  const rest = tokens.slice(1);
+  if (rest.some((t) => UNSAFE_ARG_PATTERNS.some((re) => re.test(t)))) return false;
+
+  const cwd = opts?.cwd;
+  const dirs = opts?.protectedDirs ?? hostSecretDirs();
+  const platform = opts?.platform ?? process.platform;
+
+  if (head === "pwd") {
+    return rest.every((t) => t === "-L" || t === "-P");
+  }
+  if (head === "git") {
+    return checkGitArgs(rest, cwd, dirs, platform);
+  }
+  if (head === "ls") {
+    return checkLsArgs(rest, cwd, dirs, platform);
+  }
+  if (head === "cat") {
+    return checkCatArgs(rest, cwd, dirs, platform);
+  }
+  if (head === "grep" || head === "rg") {
+    return checkGrepOrRgArgs(rest, cwd, dirs, platform);
+  }
   return false;
+}
+
+/**
+ * True when a Bash command names or resolves into/around the host config/state
+ * directory (case-insensitive on macOS/Windows).
+ */
+export function bashReferencesHostSecrets(
+  command: string,
+  cwd: string,
+  dirs: string[],
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (/\.grok-dispatch/i.test(command)) return true;
+  for (const raw of command.trim().split(/ +/).filter(Boolean).slice(1)) {
+    const tok = raw.includes("=") ? raw.slice(raw.indexOf("=") + 1) : raw;
+    if (pathTouchesOrContainsProtected(tok, cwd, dirs, platform)) return true;
+  }
+  return false;
+}
+
+/**
+ * Check whether a Grok ACP read/search permission request is safe to
+ * auto-approve: every path it references must resolve inside the session cwd
+ * and must not touch or contain a protected host directory, .env, /proc, or ~.
+ */
+export function isGrokReadOrSearchAutoApprovable(
+  toolCall: { title?: string; rawInput?: unknown; locations?: Array<{ path?: string }> },
+  cwd: string | undefined,
+  dirs: string[],
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const paths: string[] = [];
+  if (Array.isArray(toolCall.locations)) {
+    for (const loc of toolCall.locations) {
+      if (typeof loc?.path === "string" && loc.path.trim()) paths.push(loc.path.trim());
+    }
+  }
+  const raw = toolCall.rawInput;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const rec = raw as Record<string, unknown>;
+    for (const key of ["file_path", "path", "directory", "notebook_path", "file", "target", "cwd"]) {
+      const v = rec[key];
+      if (typeof v === "string" && v.trim()) paths.push(v.trim());
+    }
+    if (Array.isArray(rec.paths)) {
+      for (const v of rec.paths) {
+        if (typeof v === "string" && v.trim()) paths.push(v.trim());
+      }
+    }
+    for (const key of ["pattern", "glob"]) {
+      const v = rec[key];
+      if (typeof v === "string" && /\.grok-dispatch/i.test(v)) return false;
+    }
+  }
+  if (typeof toolCall.title === "string") {
+    if (/\.grok-dispatch/i.test(toolCall.title)) return false;
+    if (/(?:^|\s)~(?:\/|\s|$)/.test(toolCall.title)) return false;
+    if (/(?:^|\s)\/proc(?:\/|\s|$)/.test(toolCall.title)) return false;
+    if (/(?:^|[\s/])\.env(?:\.[A-Za-z0-9_-]+)?(?:\s|$)/.test(toolCall.title)) return false;
+  }
+  if (paths.length === 0) {
+    if (!cwd?.trim()) return true;
+    return cwdSafeForBroadRead(cwd, dirs, platform);
+  }
+  return paths.every((p) => resolvesInsideProjectCwd(p, cwd, dirs, platform));
 }
 
 /**

@@ -12,6 +12,8 @@ import { agentPathEnv, killProcessTree } from "../platform.js";
 import { isClaudeModelSentinel } from "../profiles.js";
 import { claudeMcpConfigArgs } from "../mcp.js";
 import { hostSecretDirs } from "../acp/session-helpers.js";
+import { mergeScrubbedChildEnv, scrubHostEnv } from "../env-scrub.js";
+export { scrubHostEnv } from "../env-scrub.js";
 
 export interface ClaudeRunnerOptions {
   cwd: string;
@@ -653,58 +655,6 @@ export function buildClaudeHookSettings(
 }
 
 /**
- * Host environment variables that a Claude turn never needs and that may
- * carry credentials for the gateway or other services. Dropped from the
- * unsandboxed child unless the profile sets them explicitly.
- */
-const SENSITIVE_ENV_NAME =
-  /(TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|_KEY|APIKEY|CREDENTIALS?|AUTH)/i;
-/** Connection strings and the like carry credentials without a secret-looking name. */
-const SENSITIVE_ENV_EXACT = new Set(["DATABASE_URL"]);
-const SENSITIVE_ENV_URL = /^(DATABASE|DB|POSTGRES(QL)?|MYSQL|MONGO(DB)?|REDIS|AMQP)_?(URL|URI|DSN)$/i;
-/**
- * Variables a Claude turn may need even though their names look sensitive:
- * Claude provider credentials (Anthropic, Bedrock, Vertex), the ssh agent
- * socket, git identity names, and Claude Code token limits.
- */
-const CLAUDE_KEEP_ENV = new Set([
-  "ANTHROPIC_API_KEY",
-  "ANTHROPIC_AUTH_TOKEN",
-  "CLAUDE_CODE_OAUTH_TOKEN",
-  "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
-  "CLAUDE_CODE_USE_BEDROCK",
-  "CLAUDE_CODE_USE_VERTEX",
-  "CLAUDE_CODE_SKIP_BEDROCK_AUTH",
-  "CLAUDE_CODE_SKIP_VERTEX_AUTH",
-  "GOOGLE_APPLICATION_CREDENTIALS",
-  "GOOGLE_CLOUD_PROJECT",
-  "ANTHROPIC_VERTEX_PROJECT_ID",
-  "CLOUD_ML_REGION",
-  "SSH_AUTH_SOCK",
-  "GIT_AUTHOR_NAME",
-  "GIT_COMMITTER_NAME",
-]);
-
-function isDispatchEnvName(key: string): boolean {
-  return key.startsWith("CLAUDE_DISPATCH_") || key.startsWith("GROK_DISPATCH_") || key === "CLAUDE_APPROVAL_SOCK";
-}
-
-function isSensitiveEnvName(key: string): boolean {
-  if (CLAUDE_KEEP_ENV.has(key) || key.startsWith("AWS_")) return false;
-  return SENSITIVE_ENV_NAME.test(key) || SENSITIVE_ENV_EXACT.has(key) || SENSITIVE_ENV_URL.test(key);
-}
-
-export function scrubHostEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const out: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (isDispatchEnvName(key)) continue;
-    if (isSensitiveEnvName(key)) continue;
-    out[key] = value;
-  }
-  return out;
-}
-
-/**
  * Env for one model-CLI turn. A sandboxed turn keeps the allow-list only.
  * The unsandboxed turn inherits the host environment with gateway and other
  * unrelated secrets removed. Neither path receives the host token: the
@@ -721,27 +671,15 @@ export function claudeChildEnv(opts: {
   if (opts.sandbox === true) {
     return explicitChildEnv({ ...(opts.profileEnv ?? {}), CI: "1" });
   }
-  // profileProcessEnv() hands over a full copy of process.env plus the
-  // profile's own settings, so scrub the merged result. Only values the
-  // profile changed or added (different from process.env) count as explicit
-  // per-profile overrides and survive the scrub. Gateway variables never do.
-  const profileEnv = opts.profileEnv ?? {};
-  const out = scrubHostEnv({ ...process.env, ...profileEnv });
-  for (const [key, value] of Object.entries(profileEnv)) {
-    if (isDispatchEnvName(key)) {
-      delete out[key];
-      continue;
-    }
-    if (value !== undefined && process.env[key] !== value) out[key] = value;
-  }
   return {
-    ...out,
+    ...mergeScrubbedChildEnv(opts.profileEnv),
     PATH: agentPathEnv(),
     CI: "1",
   };
 }
 
 export const APPROVAL_HOOK_SOURCE = `#!/usr/bin/env node
+import { createHash } from "crypto";
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from "fs";
 import { createConnection } from "net";
 import { homedir } from "os";
@@ -751,6 +689,8 @@ const sessionId = process.env.CLAUDE_DISPATCH_SESSION_ID;
 const host = (process.env.CLAUDE_DISPATCH_HOST || "http://127.0.0.1:6996").replace(/\\/$/, "");
 const token = process.env.CLAUDE_DISPATCH_TOKEN || "";
 const approvalSock = process.argv[2] || "";
+const COMPACT_THRESHOLD_BYTES = 512 * 1024;
+const PREVIEW_CHARS = 8 * 1024;
 
 /**
  * PreToolUse only honors hookSpecificOutput.permissionDecision.
@@ -774,6 +714,26 @@ function pollWaitMs() {
   const n = Number(process.env.CLAUDE_APPROVAL_POLL_MS);
   if (Number.isFinite(n) && n >= 0 && n <= 1500) return n;
   return 1500;
+}
+
+function compactToolInput(input) {
+  let raw = "";
+  try { raw = JSON.stringify(input); } catch { return input; }
+  if (Buffer.byteLength(raw, "utf8") <= COMPACT_THRESHOLD_BYTES) return input;
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    const sha256 = createHash("sha256").update(raw).digest("hex");
+    return { _truncated: true, bytes: Buffer.byteLength(raw, "utf8"), sha256, preview: raw.slice(0, PREVIEW_CHARS) };
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (typeof v === "string" && Buffer.byteLength(v, "utf8") > PREVIEW_CHARS) {
+      const sha256 = createHash("sha256").update(v).digest("hex");
+      out[k] = v.slice(0, PREVIEW_CHARS) + "\\n... [truncated " + Buffer.byteLength(v, "utf8") + " bytes, sha256=" + sha256 + "]";
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
 }
 
 function brokerCall(sockPath, msg) {
@@ -823,8 +783,17 @@ async function waitStatus(readStatus) {
 }
 
 // Host config/state directories hold the gateway token. Read-only tools that
-// touch them are not auto-allowed; they go to the phone like any other tool.
-function canonicalPath(p) {
+// target or contain them go to phone approval; ordinary reads outside them
+// pass through with no decision so Claude Code's own permission rules apply.
+const effectivePlatform = process.env.CS_HOOK_PLATFORM || process.platform;
+const caseInsensitive = effectivePlatform === "darwin" || effectivePlatform === "win32";
+
+function normCompare(p) {
+  return caseInsensitive ? p.toLowerCase() : p;
+}
+
+function canonicalPath(p, depth = 0) {
+  if (depth > 32) return resolve(p);
   let cur = resolve(p);
   const tail = [];
   for (let i = 0; i < 64; i++) {
@@ -833,7 +802,11 @@ function canonicalPath(p) {
       return tail.length ? join(real, ...tail) : real;
     } catch {
       try {
-        if (lstatSync(cur).isSymbolicLink()) return canonicalPath(resolve(dirname(cur), readlinkSync(cur)));
+        if (lstatSync(cur).isSymbolicLink()) {
+          const target = resolve(dirname(cur), readlinkSync(cur));
+          const resolvedTarget = canonicalPath(target, depth + 1);
+          return tail.length ? join(resolvedTarget, ...tail) : resolvedTarget;
+        }
       } catch {}
       const parent = dirname(cur);
       if (parent === cur) return resolve(p);
@@ -847,28 +820,43 @@ function canonicalPath(p) {
 function protectedDirs() {
   const dirs = [join(homedir(), ".grok-dispatch")];
   for (const a of process.argv.slice(3)) if (a) dirs.push(a);
-  return dirs.map(canonicalPath);
+  return dirs.map((d) => normCompare(canonicalPath(d)));
 }
 
 function pathTouchesProtected(value, cwd) {
   if (typeof value !== "string" || !value) return false;
-  if (/\.grok-dispatch/.test(value)) return true;
+  if (/\\.grok-dispatch/i.test(value)) return true;
   let t = value;
   if (t === "~" || t.startsWith("~/")) t = join(homedir(), t.slice(1));
   else if (t.startsWith("~")) return true;
   if (!isAbsolute(t)) t = resolve(cwd || process.cwd(), t);
-  const c = canonicalPath(t);
-  return protectedDirs().some((d) => c === d || c.startsWith(d.endsWith(sep) ? d : d + sep));
+  const c = normCompare(canonicalPath(t));
+  const cSep = c.endsWith(sep) ? c : c + sep;
+  return protectedDirs().some((d) => {
+    const dSep = d.endsWith(sep) ? d : d + sep;
+    return c === d || c.startsWith(dSep) || d.startsWith(cSep);
+  });
 }
 
-function readTouchesProtected(toolInput, cwd) {
-  if (!toolInput || typeof toolInput !== "object") return false;
+function readTouchesProtected(toolName, toolInput, cwd) {
+  if (!toolInput || typeof toolInput !== "object") {
+    return pathTouchesProtected(cwd || process.cwd(), cwd);
+  }
+  let sawPath = false;
   for (const key of ["file_path", "path", "notebook_path", "directory"]) {
-    if (pathTouchesProtected(toolInput[key], cwd)) return true;
+    if (typeof toolInput[key] === "string" && toolInput[key].trim()) {
+      sawPath = true;
+      if (pathTouchesProtected(toolInput[key], cwd)) return true;
+    }
   }
   for (const key of ["pattern", "glob"]) {
     const v = toolInput[key];
-    if (typeof v === "string" && /\.grok-dispatch/.test(v)) return true;
+    if (typeof v === "string" && /\\.grok-dispatch/i.test(v)) return true;
+  }
+  // Grep/Glob/LS with no explicit path search cwd — escalate if cwd is inside
+  // or contains a protected directory (e.g. cwd is ~ or /).
+  if (!sawPath) {
+    return pathTouchesProtected(cwd || process.cwd(), cwd);
   }
   return false;
 }
@@ -891,12 +879,14 @@ async function main() {
       ? toolName + ": " + String(toolInput.command).slice(0, 80)
       : String(toolName);
 
-  // Safe tools auto-allow if hook was matched incorrectly
+  // Read-only tools outside protected paths pass through with NO decision so
+  // Claude Code's own permission rules still apply (never auto-allow ~/.ssh, etc.).
   const safe = /^(Read|Grep|Glob|LS|NotebookRead)$/i.test(String(toolName));
-  if (safe && !readTouchesProtected(toolInput, payload.cwd)) {
-    decide("allow", "read-only");
+  if (safe && !readTouchesProtected(toolName, toolInput, payload.cwd)) {
     process.exit(0);
   }
+
+  const wireInput = compactToolInput(toolInput);
 
   try {
     if (approvalSock) {
@@ -905,7 +895,7 @@ async function main() {
         op: "create",
         toolName,
         title,
-        toolInput,
+        toolInput: wireInput,
       });
       if (!created || created.ok !== true || !created.approvalId) {
         log("create failed");
@@ -938,7 +928,7 @@ async function main() {
         sessionId,
         toolName,
         title,
-        toolInput,
+        toolInput: wireInput,
       }),
     });
     if (!createRes.ok) {

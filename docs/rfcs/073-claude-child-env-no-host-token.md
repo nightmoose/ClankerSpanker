@@ -49,21 +49,28 @@ environment (GitHub tokens, cloud keys, database passwords).
   `CLAUDE_APPROVAL_SOCK`, including from explicit overrides. It drops names that
   look like credentials (`*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*PRIVATE_KEY*`,
   `*_KEY`, `*CREDENTIAL*`, `*AUTH*`) and connection strings such as
-  `DATABASE_URL`, `POSTGRES_URL`, `REDIS_URL`, and `*_DSN`.
+  `DATABASE_URL`, `SUPABASE_DB_URL`, `POSTGRES_PRISMA_URL`,
+  `POSTGRES_URL_NON_POOLING`, `POSTGRES_URL`, `REDIS_URL`, and `*_DSN`.
 - It keeps what a Claude turn may need: `ANTHROPIC_API_KEY`,
   `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
-  `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, the Bedrock and Vertex settings
+  `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `MAX_THINKING_TOKENS`, the Bedrock and Vertex settings
   (`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `AWS_*`,
   `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_PROJECT`,
   `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`), `SSH_AUTH_SOCK`,
-  `GIT_AUTHOR_NAME`, and `GIT_COMMITTER_NAME`.
+  `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`, and
+  `GIT_COMMITTER_EMAIL`. Grok (`acp/client.ts`) and Antigravity
+  (`antigravity/runner.ts`) use the same scrub helper on their unsandboxed
+  spawn paths (keeping `XAI_API_KEY` for Grok and Gemini/Google keys for
+  Antigravity).
 - The host config/state directory (default `~/.grok-dispatch`, the configured
   data dir, and the directory of `GROK_DISPATCH_CONFIG`) holds the gateway
   token. A Bash command that is otherwise auto-approved is sent to the phone
   when it names that directory, including through `~`, `../`, or a symlink.
   The PreToolUse matcher now also covers `Read`, `Grep`, `Glob`, `LS`, and
-  `NotebookRead`; the hook still auto-allows them unless the target is in that
-  directory, in which case the phone decides.
+  `NotebookRead`; the hook returns no decision (passthrough) for ordinary reads
+  outside that directory so Claude Code's own permission rules still apply, and
+  escalates to the phone whenever a target is inside or contains a protected
+  directory (case-insensitive on macOS).
 
 - The hook keeps its old HTTP path only as a fallback for a hook started without a
   socket argument; with no token in the environment it denies, so it fails closed.
@@ -88,5 +95,4 @@ environment (GitHub tokens, cloud keys, database passwords).
 
 ## Follow-ups
 
-- Apply the same environment scrub to other agent CLIs the host spawns, if they
-  inherit `process.env`.
+- Done for Grok (`acp/client.ts`) and Antigravity (`antigravity/runner.ts`).

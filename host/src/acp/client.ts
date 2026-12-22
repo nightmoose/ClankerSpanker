@@ -3,6 +3,7 @@ import { spawnSandboxed } from "../sandbox.js";
 import { createInterface, type Interface } from "node:readline";
 import { EventEmitter } from "node:events";
 import { agentPathEnv, killProcessTree } from "../platform.js";
+import { GROK_PROVIDER_ENV, mergeScrubbedChildEnv } from "../env-scrub.js";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -146,8 +147,7 @@ export class AcpClient extends EventEmitter {
       this.proc = spawn(this.grokBinary, args, {
         stdio: ["pipe", "pipe", "pipe"],
         env: {
-          ...process.env,
-          ...this.extraEnv,
+          ...mergeScrubbedChildEnv(this.extraEnv, GROK_PROVIDER_ENV),
           // Agent binaries + common install locations for tools Grok may shell out to
           PATH: agentPathEnv(),
         },

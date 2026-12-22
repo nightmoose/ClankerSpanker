@@ -121,7 +121,7 @@ describe("isSafeBashCommand round 2 bypasses", () => {
     });
   }
   it("still auto-approves ordinary read-only git commands", () => {
-    for (const c of ["git status", "git log --oneline", "git grep foo", "git reflog", "git reflog show"]) {
+    for (const c of ["git status", "git diff", "git log --oneline"]) {
       expect(isSafeBashCommand(c), c).toBe(true);
     }
   });
@@ -168,7 +168,7 @@ describe("host config directory is not auto-readable", () => {
       "ls " + dataDir,
     ];
     for (const c of cmds()) {
-      expect(isSafeBashCommand(c), c).toBe(true); // would be auto-approved on its own
+      expect(isSafeBashCommand(c, { cwd, protectedDirs: dirs() }), c).toBe(false);
       expect(bashReferencesHostSecrets(c, cwd, dirs()), c).toBe(true);
     }
     expect(bashReferencesHostSecrets("cat README.md", cwd, dirs())).toBe(false);
@@ -216,7 +216,7 @@ describe("host config directory is not auto-readable", () => {
   it("Read: the hook auto-allows ordinary reads but not the config dir", () => {
     const dirs = [dataDir];
     const read = (file_path: string) => runHook({ tool_name: "Read", tool_input: { file_path }, cwd }, dirs);
-    expect(read(join(cwd, "README.md"))).toContain('"permissionDecision":"allow"');
+    expect(read(join(cwd, "README.md")).trim()).toBe("");
     for (const p of [
       join(homedir(), ".grok-dispatch", "config.json"),
       "~/.grok-dispatch/config.json",

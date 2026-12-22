@@ -1014,9 +1014,10 @@ export class SessionManager extends EventEmitter {
     // need to bother the phone.
     if (body.toolName.toLowerCase() === "bash") {
       const cmd = String((body.toolInput as { command?: unknown } | undefined)?.command ?? "");
+      const secretDirs = hostSecretDirs(this.config.dataDir);
       if (
-        isSafeBashCommand(cmd) &&
-        !bashReferencesHostSecrets(cmd, session.cwd ?? "", hostSecretDirs(this.config.dataDir))
+        isSafeBashCommand(cmd, { cwd: session.cwd, protectedDirs: secretDirs }) &&
+        !bashReferencesHostSecrets(cmd, session.cwd ?? "", secretDirs)
       ) {
         approval.status = "approved";
         console.log(

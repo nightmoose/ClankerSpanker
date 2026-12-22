@@ -81,7 +81,7 @@ describe("handleGrokAgentMessage (RFC-055)", () => {
   });
 
   it("auto-approves configured safe kinds without parking", async () => {
-    const s = fakeSession();
+    const s = fakeSession({ cwd: "/tmp/safe-project-repo" });
     const { ctx } = fakeContext(s);
     (ctx.config as { autoApproveKinds: string[] }).autoApproveKinds = ["read"];
     const { live, responses } = fakeLive(s);

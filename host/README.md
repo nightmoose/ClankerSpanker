@@ -66,7 +66,10 @@ that hostname in `"allowedHosts": ["gateway.example.com"]` in `config.json`.
 
 ### Per-job sandbox boundary (RFC-070)
 
-The sandbox limits which files a job can see. It refuses a `cwd` or extra folder
+**Unsandboxed vs. sandboxed:** Sandboxing is opt-in. Unsandboxed turns run as
+your OS user and should be treated as trusted local execution (phone approval
+hooks are a guardrail, not an OS boundary). The opt-in sandbox is the isolation
+boundary: it limits which files a job can see. It refuses a `cwd` or extra folder
 that is the host config directory (`~/.grok-dispatch`) or contains it, because
 mounting a parent folder would expose the host token underneath. On Linux the
 jail is a user, mount and PID namespace that uses `chroot` after entering the new
@@ -198,16 +201,3 @@ Authorization: Bearer <hostToken>
   "autoApproveKinds": ["read", "search", "think", "fetch"],
   "notifyDesktop": true,
   "dataDir": "/home/you/.grok-dispatch"
-}
-```
-
-- `notifyDesktop` — OS notifications (macOS/Linux/Windows best-effort). Legacy key `notifyMac` still accepted.
-- Env: `GROK_DISPATCH_HOST`, `GROK_DISPATCH_PORT`, `GROK_DISPATCH_TOKEN`, `GROK_BINARY`, `GROK_DISPATCH_CONFIG`, `GROK_DISPATCH_LAN_URL` (advertised URL on setup page when browsing via localhost).
-
-## Security
-
-- Bind is `0.0.0.0:6996` by default — **Tailscale or LAN only**, not the public internet.
-- Bearer host token authenticates browser and phone.
-- Agent auth is whatever is already configured on the host (`grok login`, Claude CLI, Antigravity `agy`, etc.).
-- Never starts Grok with `--always-approve` / yolo for write/execute tools.
-- **Antigravity profiles** (`backend: "antigravity"`): see [`docs/ANTIGRAVITY.md`](../docs/ANTIGRAVITY.md).

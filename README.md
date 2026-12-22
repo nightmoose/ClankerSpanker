@@ -152,6 +152,8 @@ Setup, the token, and the connector fields: **[docs/MCP-GATEWAY.md](docs/MCP-GAT
   tools are then refused).
 - `host/src/auth.ts` is the security boundary (constant-time compare; empty token authorizes nobody)
 - **Threat model (unsandboxed vs. sandboxed):** By default, agent sessions run **unsandboxed as your OS user** — treat unsandboxed mode as trusted local execution (phone approvals are a human-in-the-loop guardrail, not an OS security boundary). Enable the opt-in per-job sandbox (RFC-070) when you want an OS isolation boundary restricting filesystem access away from `~/.grok-dispatch` and other user files.
+- **Linux sandbox needs user namespaces:** the opt-in per-job sandbox uses unprivileged user namespaces (`unshare -Ur`). On distros that restrict them (for example `kernel.apparmor_restrict_unprivileged_userns=1`), sandboxed jobs refuse to start rather than silently falling back to an unsandboxed run.
+- **Pairing a phone grants full shell access:** a paired phone (or any client holding the host token) can open a terminal as your OS user over `/ws/terminal`. Only pair devices you trust.
 
 ## Contributing
 

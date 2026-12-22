@@ -36,6 +36,7 @@ const {
 } = require("./host-config-io");
 const hostInstaller = require("./host-installer.js");
 const { installNavigationGuards } = require("./navigation-guard");
+const { resolveReadableLocalFile } = require("./local-file-guard");
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
@@ -615,8 +616,15 @@ function registerIpc() {
     if (typeof target !== "string" || !target.trim()) {
       return { ok: false, error: "No path" };
     }
-    const expanded = target.replace(/^~(?=\/|$)/, os.homedir());
-    const resolved = path.resolve(expanded);
+    // Only files that realpath inside a configured project root (never the
+    // host config dir) may be read by the viewer.
+    const hostCfgPath = hostConfigPath();
+    const guard = resolveReadableLocalFile(target, {
+      config: readHostConfig(hostCfgPath).config,
+      configPath: hostCfgPath,
+    });
+    if (!guard.ok) return guard;
+    const resolved = guard.path;
     try {
       const st = await stat(resolved);
       if (!st.isFile()) return { ok: false, error: "Not a file" };

@@ -78,6 +78,8 @@ their model providers; a sandboxed job can therefore still open connections to
 local ports, but it cannot read the host token to authenticate to this gateway.
 On macOS, `sandbox-exec` denies the config directory explicitly.
 
+- **Linux sandbox needs user namespaces:** the opt-in per-job sandbox uses unprivileged user namespaces (`unshare -Ur`). On distros that restrict them (for example `kernel.apparmor_restrict_unprivileged_userns=1`), sandboxed jobs refuse to start rather than silently falling back to an unsandboxed run.
+
 ### Tailscale Serve (HTTPS for any browser, RFC-058 phase 2)
 
 `https://clankerspanker.tech` can only call `http://127.0.0.1:6996` from Chrome (an HTTPS page calling `http:` is mixed content). For Safari, Firefox, and other devices, give the gateway a tailnet HTTPS name:
@@ -211,6 +213,7 @@ Authorization: Bearer <hostToken>
 
 - Bind is `auto` by default — `127.0.0.1`, `::1`, and this machine's Tailscale addresses only. Setting `0.0.0.0` listens on every network; keep that to **Tailscale or LAN only**, not the public internet.
 - Bearer host token authenticates browser and phone.
+- **Pairing a phone grants full shell access:** a paired phone (or any client holding the host token) can open a terminal as your OS user over `/ws/terminal`. Only pair devices you trust.
 - Agent auth is whatever is already configured on the host (`grok login`, Claude CLI, Antigravity `agy`, etc.).
 - Never starts Grok with `--always-approve` / yolo for write/execute tools.
 - **Antigravity profiles** (`backend: "antigravity"`): see [`docs/ANTIGRAVITY.md`](../docs/ANTIGRAVITY.md).

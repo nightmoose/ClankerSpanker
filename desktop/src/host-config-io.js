@@ -73,7 +73,7 @@ function publicHostConfig(raw) {
   }));
   return {
     hostToken: raw.hostToken || "",
-    bindHost: raw.bindHost || "0.0.0.0",
+    bindHost: raw.bindHost || "auto", // matches the host default when the key is missing
     bindPort: Number(raw.bindPort || 6996),
     grokBinary: raw.grokBinary || "grok",
     projects: raw.projects || [],

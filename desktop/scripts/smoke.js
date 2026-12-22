@@ -71,6 +71,7 @@ function stub() {
 
 const windows = [];
 const handled = new Set();
+const handlers = new Map();
 const exposed = {};
 const invoked = new Set();
 const openedExternal = [];
@@ -126,7 +127,10 @@ const electronMock = {
   nativeImage: stub(),
   Notification: Object.assign(stub(), { isSupported: () => false }),
   ipcMain: {
-    handle: (channel) => handled.add(channel),
+    handle: (channel, fn) => {
+      handled.add(channel);
+      handlers.set(channel, fn);
+    },
     on: (channel) => handled.add(channel),
   },
   shell: Object.assign(stub(), {
@@ -231,6 +235,31 @@ async function main() {
   const missing = [...invoked].filter((c) => !handled.has(c));
   assert.deepEqual(missing, [], `preload invokes channels with no ipcMain handler: ${missing.join(", ")}`);
   console.log(`[smoke] preload: ${invoked.size} invoke channels, all handled in main`);
+
+  // File viewer IPC: only files inside configured project roots are readable.
+  const readFileHandler = handlers.get("fs:read-file");
+  assert.equal(typeof readFileHandler, "function", "fs:read-file handler missing");
+  const proj = path.join(tmp, "proj");
+  fs.mkdirSync(proj, { recursive: true });
+  fs.writeFileSync(path.join(proj, "README.md"), "# smoke\n");
+  const cfgDir = path.join(tmp, ".grok-dispatch");
+  fs.mkdirSync(cfgDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(cfgDir, "config.json"),
+    JSON.stringify({ hostToken: "smoke-fixture", projects: [{ id: "p", name: "P", path: proj }] }),
+  );
+  fs.writeFileSync(path.join(tmp, "loose.txt"), "loose\n");
+  fs.symlinkSync(path.join(cfgDir, "config.json"), path.join(proj, "leak.json"));
+  const inside = await readFileHandler(null, path.join(proj, "README.md"));
+  assert.equal(inside.ok, true, "project file should be readable: " + inside.error);
+  assert.equal(inside.text, "# smoke\n");
+  for (const bad of ["~/loose.txt", "~/.grok-dispatch/config.json", path.join(proj, "..", "loose.txt"), path.join(proj, "leak.json")]) {
+    const res = await readFileHandler(null, bad);
+    assert.equal(res.ok, false, "fs:read-file must refuse " + bad);
+  }
+  console.log("[smoke] fs:read-file: confined to configured project roots");
+
+  execFileSync(process.execPath, [path.join(__dirname, "polish.test.js")], { stdio: "inherit" });
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log("[smoke] ok");

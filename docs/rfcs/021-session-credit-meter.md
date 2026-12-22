@@ -4,7 +4,7 @@
 **Date:** 2026-09-17
 **Branch:** nightly-maintenance-2026-09-17-rfc021-session-credit-meter
 **Severity:** P2 — no functional break, but the maintainer hit 40% of the weekly
-Grok plan in <24h on 2026-09-17 because two NightMoose sessions ran
+Grok plan in <24h on 2026-09-17 because two Grok sessions ran
 26–30h each; no in-app signal told him the individual chats had
 gotten expensive.
 
@@ -20,11 +20,11 @@ that profile. Nothing tells the operator *which* chat is expensive.
 
 Concrete evidence, 2026-09-17:
 
-- `~/.grok-dispatch/sessions/bab5fa06-*.json` — "DataContractGate and
-  NeverBlink.AI", NightMoose Grok, 2026-09-16T14:16 → 2026-09-17T16:08
+- `~/.grok-dispatch/sessions/bab5fa06-*.json` — "ExampleProject and
+  NeverBlink.AI", Grok Grok, 2026-09-16T14:16 → 2026-09-17T16:08
   (~26h continuous rolling context).
 - `~/.grok-dispatch/sessions/964f78b1-*.json` — "ClankerSpanker
-  Updates (reincarnated)", NightMoose Grok, 2026-09-16T12:55 →
+  Updates (reincarnated)", Grok Grok, 2026-09-16T12:55 →
   2026-09-17T18:26 (~30h; reincarnated once at hour 1, then left
   open for 29 more hours).
 - Reincarnation exists (`session-manager.ts:2114`) but the operator
@@ -118,7 +118,7 @@ Snapshot it per session and the meter falls out.
 - [x] `session-meter.test.ts` — `shouldSnapshotEndTurnCredits` gates
       the 30 s cool-down and passes on skewed clocks.
 - [x] Test-count ratchet: baseline 228 → 247.
-- [ ] Manual soak: open a Grok NightMoose session, note the badge
+- [ ] Manual soak: open a Grok Grok session, note the badge
       appears at `wk +0.0%`; run 5 tool-heavy turns; badge climbs;
       reincarnate; new session badge resets to `+0.0%`.
 - [ ] Manual soak: kill billing endpoint mid-session (block via

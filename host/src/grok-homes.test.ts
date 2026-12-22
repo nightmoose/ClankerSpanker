@@ -21,14 +21,14 @@ describe("knownGrokHomes (RFC-048)", () => {
     const saved = process.env.GROK_HOME;
     delete process.env.GROK_HOME;
     const profiles = [
-      { id: "nightmoose", name: "NightMoose", backend: "grok" },
+      { id: "grok", name: "Grok", backend: "grok" },
       { id: "personal", name: "Personal", backend: "claude" },
       { id: "shared", name: "Shared", backend: "grok", grokHome: join(homedir(), ".grok") },
     ] as AgentProfile[];
     const homes = knownGrokHomes(profiles, "/data");
     if (saved) process.env.GROK_HOME = saved;
-    expect(homes.map((h) => h.label)).toEqual(["~/.grok", "NightMoose home"]);
-    expect(homes[1]).toMatchObject({ home: "/data/grok-homes/nightmoose", profileId: "nightmoose" });
+    expect(homes.map((h) => h.label)).toEqual(["~/.grok", "Grok home"]);
+    expect(homes[1]).toMatchObject({ home: "/data/grok-homes/grok", profileId: "grok" });
   });
 });
 
@@ -38,14 +38,14 @@ describe("listGrokHomeSessions (RFC-048)", () => {
     const b = mkdtempSync(join(tmpdir(), "grok-b-"));
     dirs.push(a, b);
     session(a, "/Users/x/Projects/App", "s1", "2026-09-20T00:00:00Z");
-    session(b, "/Users/x/contractgate", "s2", "2026-09-24T00:00:00Z");
+    session(b, "/Users/x/example-workspace", "s2", "2026-09-24T00:00:00Z");
     session(b, "/Users/x/Projects/App", "s1", "2026-09-25T00:00:00Z", "newer copy");
     const hints = listGrokHomeSessions([
       { home: a, label: "~/.grok" },
-      { home: b, label: "NightMoose home", profileId: "nightmoose" },
+      { home: b, label: "Grok home", profileId: "grok" },
     ]);
     expect(hints.map((h) => h.id)).toEqual(["s1", "s2"]);
-    expect(hints[0]).toMatchObject({ title: "newer copy", grokHome: b, grokHomeLabel: "NightMoose home", profileId: "nightmoose" });
+    expect(hints[0]).toMatchObject({ title: "newer copy", grokHome: b, grokHomeLabel: "Grok home", profileId: "grok" });
     expect(hints[1]).toMatchObject({ grokHome: b });
   });
 });

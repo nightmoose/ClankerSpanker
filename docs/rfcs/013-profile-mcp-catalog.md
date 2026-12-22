@@ -5,7 +5,7 @@
 **Branch:** nightly-maintenance-2026-09-09-rfc013-profile-mcp-catalog
 **Severity:** P1 — RFC-008/009 shipped the *mechanism*; every profile still
 has `mcpServers: null`. Grok then inherits `~/.grok` marketplace MCP
-(Vercel `AuthRequired` killed NightMoose turns — RFC-012). We need a
+(Vercel `AuthRequired` killed Grok turns — RFC-012). We need a
 **named catalog** and a **payer map**, not another textarea full of
 guessed URLs.
 
@@ -13,16 +13,16 @@ guessed URLs.
 
 ## Problem
 
-Operators cannot answer “what MCP should NightMoose vs FullScore run?”
+Operators cannot answer “what MCP should Grok vs Work run?”
 without hunting vendor docs. Today:
 
-- Host profiles NightMoose / Personal / FullScore / Gemini all have
+- Host profiles Grok / Personal / Work / Gemini all have
   `mcpServers: null` (`~/.grok-dispatch/config.json`).
 - RFC-008 said Databricks vs Gmail vs QuickBooks must not leak across
   who is paying. Nothing in-repo lists the actual servers.
 - Grok still loads MCP from `~/.grok` (marketplace GitHub + whatever
   `grok mcp add` left behind). That is how `mcp.vercel.com` appeared on
-  a NightMoose session with no profile JSON.
+  a Grok session with no profile JSON.
 - Claude already used hosted connectors (Vercel, Supabase, Gmail,
   Slack, Databricks Genie, Notion) — those are **not** CLI MCP and do
   not flow through RFC-008.
@@ -54,11 +54,11 @@ remote.
 
 | Id | Vendor | Transport | Auth | Why we have it |
 |---|---|---|---|---|
-| `github` | GitHub | HTTP `https://api.githubcopilot.com/mcp/` | OAuth (RFC-009 Sign in) | All Nightmoose GitHub work |
-| `vercel` | Vercel | HTTP `https://mcp.vercel.com` | OAuth | Smolder, Drea, DataContractGate, Mercenary, Dirt Work, BlessingBox |
+| `github` | GitHub | HTTP `https://api.githubcopilot.com/mcp/` | OAuth (RFC-009 Sign in) | All your Apple Developer GitHub work |
+| `vercel` | Vercel | HTTP `https://mcp.vercel.com` | OAuth | ExampleApp, ExamplePortal, ExampleProject, ExampleApp, ExampleSite, ExampleWeb |
 | `fly` | Fly.io | stdio `flyctl mcp server` | flyctl already logged in | Machines / apps if we run anything on Fly |
-| `supabase` | Supabase | HTTP `https://mcp.supabase.com/mcp` (fallback stdio `@supabase/mcp-server-supabase`) | OAuth or access token in profile env | BlessingBox, Smolder, Dirt Work, Mercenary |
-| `databricks` | Databricks | stdio or workspace HTTP (URL is per-workspace) | PAT in `profile.env` | FullScore client data |
+| `supabase` | Supabase | HTTP `https://mcp.supabase.com/mcp` (fallback stdio `@supabase/mcp-server-supabase`) | OAuth or access token in profile env | ExampleWeb, ExampleApp, ExampleSite, ExampleApp |
+| `databricks` | Databricks | stdio or workspace HTTP (URL is per-workspace) | PAT in `profile.env` | Work client data |
 | `azure-devops` | Azure DevOps | HTTP `https://mcp.dev.azure.com/{organization}` | Entra (RFC-009 may need a pre-registered client — Entra often rejects DCR). Fallback stdio `@azure-devops/mcp` | A consulting client; Azure DevOps repos stay off GitHub |
 | `azure` | Microsoft Azure MCP | stdio / remote `https://mcp.management.azure.com` | Entra | Data Factory / storage / Fabric-adjacent “data ops” |
 | `notion` | Notion | HTTP `https://mcp.notion.com/mcp` | OAuth | Ops notes / product docs |
@@ -73,37 +73,37 @@ estate apps. Add when the matching profile is doing that work.
 
 | Id | Notes | Default profile |
 |---|---|---|
-| `linear` | `https://mcp.linear.app/mcp` — Grok marketplace already has it | NightMoose if we track Nightmoose work there |
-| `stripe` | Dirt Work quoting / deposits | NightMoose |
-| `sentry` | production errors | NightMoose |
-| `context7` | `https://mcp.context7.com/mcp` — current library docs | NightMoose + Personal |
+| `linear` | `https://mcp.linear.app/mcp` — Grok marketplace already has it | Grok if we track your Apple Developer work there |
+| `stripe` | ExampleSite quoting / deposits | Grok |
+| `sentry` | production errors | Grok |
+| `context7` | `https://mcp.context7.com/mcp` — current library docs | Grok + Personal |
 | `slack` | Claude.ai already connected; CLI MCP is a later OAuth row | Personal |
-| `cloudflare` | only if a product actually sits on CF | NightMoose |
+| `cloudflare` | only if a product actually sits on CF | Grok |
 | `playwright` | stdio `@playwright/mcp` — browser soak, not a SaaS account | any, opt-in per session later |
 
 **Not in the catalog:** Gmail / Google Drive / Microsoft 365 / QuickBooks
-on NightMoose (RFC-008). Those go on **Personal** or **FullScore** when
-we add them, never on NightMoose.
+on Grok (RFC-008). Those go on **Personal** or **Work** when
+we add them, never on Grok.
 
 ### Default assignment (payer isolation)
 
 | Profile | Backend | Gets |
 |---|---|---|
-| **NightMoose** | Grok | `github`, `vercel`, `fly`, `supabase`, `notion`, later `stripe` / `sentry` / `context7` |
+| **Grok** | Grok | `github`, `vercel`, `fly`, `supabase`, `notion`, later `stripe` / `sentry` / `context7` |
 | **Personal** | Claude | `github` (personal account — **separate Sign in**), `notion` (personal workspace), later Gmail/Slack |
-| **FullScore** | Claude | `databricks`, `azure-devops`, `azure`, `github` only if that chip needs GH |
+| **Work** | Claude | `databricks`, `azure-devops`, `azure`, `github` only if that chip needs GH |
 | **Gemini** | Antigravity | none until `agy` grows `--mcp-config` |
 
 Same server **name** on two profiles is fine: tokens live in
-`~/.grok-dispatch/mcp-oauth/{profileId}/{name}.json`. NightMoose GitHub
-OAuth must not be FullScore’s GitHub OAuth.
+`~/.grok-dispatch/mcp-oauth/{profileId}/{name}.json`. Grok GitHub
+OAuth must not be Work’s GitHub OAuth.
 
 ### Grok must not inherit `~/.grok` MCP
 
-RFC-006 Phase A (`grokHome`) is a **prerequisite** for NightMoose MCP.
+RFC-006 Phase A (`grokHome`) is a **prerequisite** for Grok MCP.
 Until Grok ACP is isolated, even a perfect profile JSON still races the
 CLI’s global marketplace (the Vercel crash). This RFC does not implement
-`grokHome`; it **blocks NightMoose MCP soak** on that.
+`grokHome`; it **blocks Grok MCP soak** on that.
 
 When `grokHome` exists, profile `mcpServers` is the only list ACP
 `session/new` should see (RFC-008 already passes the array). Empty list
@@ -128,19 +128,19 @@ checked-in JSON (names + urls, no secrets).
 ## Testing
 
 - [x] Catalog JSON in `docs/MCP-CATALOG.md` parses (`host/src/mcp-catalog.test.ts`)
-- [ ] Manual: NightMoose + Vercel Sign in; FullScore turn must **not**
-      see Vercel tools (blocked on RFC-006 `grokHome` on the NightMoose
-      profile — do not paste NightMoose MCP until that is set)
+- [ ] Manual: Grok + Vercel Sign in; Work turn must **not**
+      see Vercel tools (blocked on RFC-006 `grokHome` on the Grok
+      profile — do not paste Grok MCP until that is set)
 - [ ] Manual: MCP AuthRequired on an unsigned Vercel still does **not**
-      open the NightMoose login modal (RFC-012)
+      open the Grok login modal (RFC-012)
 - [x] `make check`
 
 ## Rollout
 
 1. Land catalog + this RFC (Accepted).
 2. Operator paste + Sign in per profile from [MCP-CATALOG.md](../MCP-CATALOG.md).
-   Skip NightMoose until that profile has `grokHome`.
-3. RFC-006 `grokHome` before trusting NightMoose isolation.
+   Skip Grok until that profile has `grokHome`.
+3. RFC-006 `grokHome` before trusting Grok isolation.
 4. Follow-up RFC for catalog chips in `/app/`.
 
 ## Follow-ups

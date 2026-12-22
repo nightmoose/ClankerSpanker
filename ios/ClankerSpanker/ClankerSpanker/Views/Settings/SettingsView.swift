@@ -139,7 +139,7 @@ struct SettingsView: View {
 
                     if let editingHost {
                         Section(editingHost.name.isEmpty && draftName.isEmpty ? "New host" : "Edit host") {
-                            TextField("Name (e.g. FullScore MBP)", text: $draftName)
+                            TextField("Name (e.g. Work Mac)", text: $draftName)
                             TextField("Host URL", text: $draftURL)
                                 #if os(iOS)
                                 .textInputAutocapitalization(.never)

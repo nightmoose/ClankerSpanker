@@ -18,12 +18,12 @@ final class HostEndpointTests: XCTestCase {
 
     func testConfigureLinkMatchesExistingHostByAddress() {
         let primary = HostEndpoint(name: "Primary", baseURL: "http://100.64.0.10:8787")
-        let astrodata = HostEndpoint(name: "Secondary", baseURL: "http://100.64.0.20:8787")
+        let secondaryHost = HostEndpoint(name: "Secondary", baseURL: "http://100.64.0.20:8787")
         let rescan = HostEndpoint(name: "my-mac", baseURL: "http://100.64.0.10:8787/")
-        XCTAssertEqual(AppState.existingHost(matching: rescan, in: [primary, astrodata])?.id, primary.id)
+        XCTAssertEqual(AppState.existingHost(matching: rescan, in: [primary, secondaryHost])?.id, primary.id)
 
         let newHost = HostEndpoint(name: "new", baseURL: "http://100.64.0.50:8787")
-        XCTAssertNil(AppState.existingHost(matching: newHost, in: [primary, astrodata]))
+        XCTAssertNil(AppState.existingHost(matching: newHost, in: [primary, secondaryHost]))
     }
 
     // MARK: - Port migration (8787 → 6996)

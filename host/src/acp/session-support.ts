@@ -23,14 +23,14 @@ export function normalizeAcpMethod(method: string): string {
 export function mapAgentExitError(detail: string | undefined | null): string | null {
   if (!detail) return null;
   const lower = detail.toLowerCase();
-  // MCP connector OAuth (Vercel, Gmail, …) — not NightMoose / Grok CLI login.
+  // MCP connector OAuth (Vercel, Gmail, …) — not Grok CLI login.
   if (isMcpOAuthRequiredMessage(detail)) {
     const host = mcpOAuthRequiredHost(detail);
     const where = host ? ` (${host})` : "";
     return (
       `MCP connector needs Sign in${where}. Open Host → Profiles on this Mac ` +
       `and Sign in for that server, then send another message. ` +
-      `This is not a NightMoose / Grok login.`
+      `This is not a Grok login.`
     );
   }
   // Nested worker noise often says AuthorizationRequired even while the main

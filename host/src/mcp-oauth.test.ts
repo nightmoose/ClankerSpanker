@@ -140,7 +140,7 @@ describe("start + exchange + logout", () => {
 
     const started = await startMcpOAuth({
       dataDir: dir,
-      profileId: "nightmoose",
+      profileId: "grok",
       serverName: "gmail",
       mcpUrl: "https://mcp.example.com/mcp",
       redirectUri: "http://127.0.0.1:6996/mcp/oauth/callback",
@@ -162,15 +162,15 @@ describe("start + exchange + logout", () => {
       code: "abc",
       deps: { fetch: fetchImpl, now: () => 1_700_000_000_000 },
     });
-    expect(done).toEqual({ profileId: "nightmoose", serverName: "gmail" });
-    expect(oauthStatus(dir, "nightmoose", "gmail", () => 1_700_000_000_000).connected).toBe(true);
+    expect(done).toEqual({ profileId: "grok", serverName: "gmail" });
+    expect(oauthStatus(dir, "grok", "gmail", () => 1_700_000_000_000).connected).toBe(true);
     const stored = JSON.parse(
-      readFileSync(join(dir, "mcp-oauth", "nightmoose", "gmail.json"), "utf8"),
+      readFileSync(join(dir, "mcp-oauth", "grok", "gmail.json"), "utf8"),
     ) as { accessToken: string };
     expect(stored.accessToken).toBe("atk-1");
 
-    expect(logoutMcpOAuth(dir, "nightmoose", "gmail")).toBe(true);
-    expect(oauthStatus(dir, "nightmoose", "gmail").connected).toBe(false);
+    expect(logoutMcpOAuth(dir, "grok", "gmail")).toBe(true);
+    expect(oauthStatus(dir, "grok", "gmail").connected).toBe(false);
   });
 
   it("requires oauthClientId when DCR is unavailable", async () => {
@@ -192,7 +192,7 @@ describe("start + exchange + logout", () => {
     await expect(
       startMcpOAuth({
         dataDir: dir,
-        profileId: "nightmoose",
+        profileId: "grok",
         serverName: "gmail",
         mcpUrl: "https://mcp.example.com/mcp",
         redirectUri: "http://127.0.0.1:6996/mcp/oauth/callback",
@@ -205,7 +205,7 @@ describe("start + exchange + logout", () => {
 describe("refresh + header injection", () => {
   it("refreshes an expired token and rotates the refresh token", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cs-oauth-"));
-    writeOAuthTokens(dir, "nightmoose", "gmail", {
+    writeOAuthTokens(dir, "grok", "gmail", {
       accessToken: "old",
       refreshToken: "rt-old",
       clientId: "cid",
@@ -225,7 +225,7 @@ describe("refresh + header injection", () => {
         };
       },
     });
-    const next = await refreshIfNeeded(dir, "nightmoose", "gmail", {
+    const next = await refreshIfNeeded(dir, "grok", "gmail", {
       fetch: fetchImpl,
       now: () => 50_000,
     });
@@ -235,7 +235,7 @@ describe("refresh + header injection", () => {
 
   it("omits expired tokens from header maps", () => {
     const dir = mkdtempSync(join(tmpdir(), "cs-oauth-"));
-    writeOAuthTokens(dir, "nightmoose", "gmail", {
+    writeOAuthTokens(dir, "grok", "gmail", {
       accessToken: "stale",
       clientId: "cid",
       tokenEndpoint: "https://auth.example.com/token",
@@ -243,8 +243,8 @@ describe("refresh + header injection", () => {
       expiresAt: 10,
       obtainedAt: 1,
     });
-    expect(bearerHeaderIfFresh(dir, "nightmoose", "gmail", () => 100_000)).toBeUndefined();
-    writeOAuthTokens(dir, "nightmoose", "gmail", {
+    expect(bearerHeaderIfFresh(dir, "grok", "gmail", () => 100_000)).toBeUndefined();
+    writeOAuthTokens(dir, "grok", "gmail", {
       accessToken: "live",
       clientId: "cid",
       tokenEndpoint: "https://auth.example.com/token",
@@ -252,7 +252,7 @@ describe("refresh + header injection", () => {
       expiresAt: 200_000,
       obtainedAt: 1,
     });
-    expect(bearerHeaderIfFresh(dir, "nightmoose", "gmail", () => 100_000)).toEqual({
+    expect(bearerHeaderIfFresh(dir, "grok", "gmail", () => 100_000)).toEqual({
       Authorization: "Bearer live",
     });
   });

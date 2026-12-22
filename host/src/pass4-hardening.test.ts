@@ -233,7 +233,7 @@ describe("tiny project-scoped Bash allowlist", () => {
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-  it("allows pwd, project-scoped ls, git status/diff/log, and project-scoped cat", () => {
+  it("allows pwd, project-scoped ls, and project-scoped cat (and escalates git)", () => {
     const opts = { cwd, protectedDirs: [secretDir] };
     for (const cmd of [
       "pwd",
@@ -241,14 +241,13 @@ describe("tiny project-scoped Bash allowlist", () => {
       "ls",
       "ls -la",
       "ls src",
-      "git status",
-      "git diff",
-      "git diff HEAD~1",
-      "git log --oneline -n 5",
       "cat README.md",
       "cat -n src/index.ts",
     ]) {
       expect(isSafeBashCommand(cmd, opts), cmd).toBe(true);
+    }
+    for (const cmd of ["git status", "git diff", "git diff HEAD~1", "git log --oneline -n 5"]) {
+      expect(isSafeBashCommand(cmd, opts), cmd).toBe(false);
     }
   });
 

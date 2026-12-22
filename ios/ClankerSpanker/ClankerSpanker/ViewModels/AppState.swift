@@ -333,7 +333,7 @@ final class AppState: ObservableObject {
     }
     #endif
 
-    /// Profiles shown in the chip bar (hides the leftover NightMoose Bot chip).
+    /// Profiles shown in the chip bar (hides the leftover Example Bot chip).
     var visibleBoundProfiles: [BoundProfile] {
         boundProfiles.filter { !$0.profile.isHiddenChip }
     }
@@ -642,7 +642,7 @@ final class AppState: ObservableObject {
 
     /// Whether a session belongs under the currently enabled profile chips.
     /// All chips ON ⇒ everything. Subset ⇒ exact `profileId` match against any
-    /// enabled profile. When several profiles share a backend (Personal + FullScore),
+    /// enabled profile. When several profiles share a backend (Personal + Work),
     /// only exact `profileId` matches count — never "any Claude under any Claude chip".
     func sessionMatchesSelectedProfile(_ s: SessionSummary) -> Bool {
         if showsAllProfiles { return true }
@@ -651,9 +651,9 @@ final class AppState: ObservableObject {
 
         if let sp = s.profileId, !sp.isEmpty {
             if enabled.contains(where: { $0.profile.id == sp }) { return true }
-            // Legacy hunter chip: those sessions belong under NightMoose now.
-            if sp == "nightmoose-bot" {
-                return enabled.contains { $0.profile.id == "nightmoose" }
+            // Legacy hunter chip: those sessions belong under Grok now.
+            if sp == "example-bot" {
+                return enabled.contains { $0.profile.id == "grok" }
             }
             return false
         }
@@ -686,7 +686,7 @@ final class AppState: ObservableObject {
         }
         // Drop legacy All sentinel / hidden bot chip from focus id
         if selectedBoundProfileId == HostStore.allProfilesId
-            || selectedBoundProfileId == "nightmoose-bot"
+            || selectedBoundProfileId == "example-bot"
             || selectedBoundProfileId == nil
             || !allIds.contains(selectedBoundProfileId ?? "") {
             selectedBoundProfileId = enabledBoundProfileIds.first ?? visibleBoundProfiles.first?.id

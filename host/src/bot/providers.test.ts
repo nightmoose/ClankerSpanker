@@ -62,10 +62,10 @@ describe("envFromProfile", () => {
       name: "B",
       backend: "bot",
       color: "#fff",
-      grokHome: "/tmp/nightmoose-2",
+      grokHome: "/tmp/grok-2",
       env: { OPENAI_API_KEY: "sk-test", OPENAI_BASE_URL: "http://127.0.0.1:11434/v1" },
     });
-    expect(env.GROK_HOME).toBe("/tmp/nightmoose-2");
+    expect(env.GROK_HOME).toBe("/tmp/grok-2");
     expect(env.OPENAI_API_KEY).toBe("sk-test");
     expect(env.OPENAI_BASE_URL).toBe("http://127.0.0.1:11434/v1");
   });
@@ -91,8 +91,8 @@ describe("pickProvider", () => {
     let headers: Headers | undefined;
     const p = await pickProvider(
       {
-        id: "fullscore",
-        name: "FullScore",
+        id: "work",
+        name: "Work",
         backend: "claude",
         color: "#f90",
         model: "claude",
@@ -140,7 +140,7 @@ describe("pickProvider", () => {
 
   it("uses the isolated grok-home login, not a stale ~/.grok copy", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "cs-bot-data-"));
-    const home = join(dataDir, "grok-homes", "nightmoose");
+    const home = join(dataDir, "grok-homes", "grok");
     mkdirSync(home, { recursive: true });
     writeFileSync(
       join(home, "auth.json"),
@@ -154,8 +154,8 @@ describe("pickProvider", () => {
     let auth = "";
     const p = await pickProvider(
       {
-        id: "nightmoose",
-        name: "NightMoose",
+        id: "grok",
+        name: "Grok",
         backend: "grok",
         color: "#73B8FF",
         model: "grok-build",
@@ -175,7 +175,7 @@ describe("pickProvider", () => {
 
   it("refreshes once when xAI rejects the CLI bearer", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "cs-bot-data-"));
-    const home = join(dataDir, "grok-homes", "nightmoose");
+    const home = join(dataDir, "grok-homes", "grok");
     mkdirSync(home, { recursive: true });
     writeFileSync(
       join(home, "auth.json"),
@@ -191,8 +191,8 @@ describe("pickProvider", () => {
     const bearers: string[] = [];
     const p = await pickProvider(
       {
-        id: "nightmoose",
-        name: "NightMoose",
+        id: "grok",
+        name: "Grok",
         backend: "grok",
         color: "#73B8FF",
         model: "grok-4",

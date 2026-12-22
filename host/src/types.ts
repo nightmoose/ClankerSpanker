@@ -95,7 +95,7 @@ export interface DispatchRequest {
   subagents?: boolean;
   worktree?: boolean;
   permissionMode?: "default" | "acceptEdits" | "dontAsk";
-  /** Agent profile id (FullScore / Astro / NightMoose …). Required for multi-account Claude. */
+  /** Agent profile id (Personal / Work / Grok …). Required for multi-account Claude. */
   profileId?: string;
   /** When set, this dispatch is a scheduled/manual bot run. */
   botId?: string;
@@ -131,7 +131,7 @@ export type SessionBackend = "grok" | "claude" | "antigravity" | "bot";
  */
 export interface AgentProfile {
   id: string;
-  /** Display name in the phone/browser nav, e.g. FullScore, Astro, NightMoose */
+  /** Display name in the phone/browser nav, e.g. Personal, Work, Grok */
   name: string;
   backend: SessionBackend;
   /** Hex (#F97316) or simple name (orange, blue, purple, green, amber) */
@@ -316,7 +316,7 @@ export interface Bot {
   enabled: boolean;
   /** Brain — profile backend must be "bot". */
   profileId: string;
-  /** cwd, e.g. contractgate */
+  /** cwd, e.g. example-workspace */
   projectId: string;
   /** Standing instructions sent as the user prompt on each fire. */
   job: string;
@@ -625,7 +625,7 @@ export interface PromptFollowUpRequest {
   images?: PromptImage[];
 }
 
-/** Move a Dispatch session to another agent profile (FullScore → Personal, Claude → Grok, …). */
+/** Move a Dispatch session to another agent profile (Work → Personal, Claude → Grok, …). */
 export interface TransferProfileRequest {
   profileId: string;
 }

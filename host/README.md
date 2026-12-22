@@ -76,9 +76,9 @@ jail is a user, mount and PID namespace that uses `chroot` after entering the ne
 root. It deliberately shares the host network, because the agent CLIs must reach
 their model providers; a sandboxed job can therefore still open connections to
 local ports, but it cannot read the host token to authenticate to this gateway.
-On macOS, `sandbox-exec` denies the config directory explicitly.
+On macOS, sandbox mode is currently unsupported (Apple's deprecated `sandbox-exec` is unstable on recent macOS releases) and fails cleanly instead of falling back unsandboxed.
 
-- **Linux sandbox needs user namespaces:** the opt-in per-job sandbox uses unprivileged user namespaces (`unshare -Ur`). On distros that restrict them (for example `kernel.apparmor_restrict_unprivileged_userns=1`), sandboxed jobs refuse to start rather than silently falling back to an unsandboxed run.
+- **Sandbox mode is Linux-only (needs user namespaces):** the opt-in per-job sandbox is currently supported on **Linux only**, using unprivileged user namespaces (`unshare -Ur`). On distros that restrict them (for example `kernel.apparmor_restrict_unprivileged_userns=1`), and on macOS, sandboxed jobs refuse to start with a clear error rather than silently falling back to an unsandboxed run.
 
 ### Tailscale Serve (HTTPS for any browser, RFC-058 phase 2)
 

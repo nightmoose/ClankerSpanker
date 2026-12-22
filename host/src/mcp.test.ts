@@ -177,14 +177,14 @@ describe("writeProfileMcpJson", () => {
   it("writes owner-only json and skips empty lists", () => {
     const dir = mkdtempSync(join(tmpdir(), "cs-mcp-"));
     const profile: AgentProfile = {
-      id: "nightmoose",
-      name: "NightMoose",
+      id: "grok",
+      name: "Grok",
       backend: "grok",
       color: "#73B8FF",
       mcpServers: [{ name: "dbx", command: "npx", args: ["-y", "databricks-mcp"] }],
     };
     const path = writeProfileMcpJson(dir, profile, {});
-    expect(path).toBe(join(dir, "mcp", "nightmoose.mcp.json"));
+    expect(path).toBe(join(dir, "mcp", "grok.mcp.json"));
     const body = JSON.parse(readFileSync(path!, "utf8")) as { mcpServers: { dbx: { command: string } } };
     expect(body.mcpServers.dbx.command).toBe("npx");
     expect(
@@ -195,7 +195,7 @@ describe("writeProfileMcpJson", () => {
 
   it("injects a stored OAuth bearer into the Claude mcp json", () => {
     const dir = mkdtempSync(join(tmpdir(), "cs-mcp-"));
-    writeOAuthTokens(dir, "nightmoose", "gmail", {
+    writeOAuthTokens(dir, "grok", "gmail", {
       accessToken: "atk",
       clientId: "cid",
       tokenEndpoint: "https://auth.example.com/token",
@@ -203,8 +203,8 @@ describe("writeProfileMcpJson", () => {
       obtainedAt: Date.now(),
     });
     const profile: AgentProfile = {
-      id: "nightmoose",
-      name: "NightMoose",
+      id: "grok",
+      name: "Grok",
       backend: "grok",
       color: "#73B8FF",
       mcpServers: [{ name: "gmail", url: "https://mcp.example.com/mcp", transport: "http" }],
@@ -238,8 +238,8 @@ describe("publicMcpServers", () => {
 describe("project sql server in the Claude mcp json (RFC-061)", () => {
   const DB = "postgresql://u:pa${HOME}ss@db.example.supabase.co:5432/postgres";
   const profile: AgentProfile = {
-    id: "nightmoose",
-    name: "NightMoose",
+    id: "grok",
+    name: "Grok",
     backend: "claude",
     color: "#73B8FF",
     mcpServers: [{ name: "sql", command: "user-sql" }, { name: "dbx", command: "npx" }],
@@ -255,7 +255,7 @@ describe("project sql server in the Claude mcp json (RFC-061)", () => {
   it("writes a per-session 0600 file, literal value, shadowing a profile 'sql'", () => {
     const dir = mkdtempSync(join(tmpdir(), "cs-mcp-"));
     const path = writeProfileMcpJson(dir, profile, { HOME: "/home/x" }, [projectSqlMcpServer(DB)], "sess-a")!;
-    expect(path).toBe(join(dir, "mcp", "nightmoose.sess-a.mcp.json"));
+    expect(path).toBe(join(dir, "mcp", "grok.sess-a.mcp.json"));
     expect(statSync(path).mode & 0o777).toBe(0o600);
     const body = JSON.parse(readFileSync(path, "utf8")) as {
       mcpServers: Record<string, { command: string; env?: Record<string, string> }>;
@@ -265,7 +265,7 @@ describe("project sql server in the Claude mcp json (RFC-061)", () => {
     expect(body.mcpServers.sql!.command).toBe(process.execPath);
     expect(body.mcpServers.dbx!.command).toBe("npx");
     // The shared per-profile file is never written with the secret.
-    expect(existsSync(join(dir, "mcp", "nightmoose.mcp.json"))).toBe(false);
+    expect(existsSync(join(dir, "mcp", "grok.mcp.json"))).toBe(false);
   });
 
   it("keeps two sessions in different projects apart", () => {
@@ -282,7 +282,7 @@ describe("project sql server in the Claude mcp json (RFC-061)", () => {
     const a = writeProfileMcpJson(dir, profile, {}, [projectSqlMcpServer(DB)], "sess-a")!;
     const after = writeProfileMcpJson(dir, profile, {}, undefined, "sess-a");
     expect(existsSync(a)).toBe(false);
-    expect(after).toBe(join(dir, "mcp", "nightmoose.mcp.json"));
+    expect(after).toBe(join(dir, "mcp", "grok.mcp.json"));
     expect(readFileSync(after!, "utf8")).not.toContain("supabase");
 
     const b = writeProfileMcpJson(dir, profile, {}, [projectSqlMcpServer(DB)], "sess-b")!;

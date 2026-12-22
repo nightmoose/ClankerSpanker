@@ -577,7 +577,7 @@ struct MacCommandCenter: View {
         if appState.showsAllProfiles || listMode == .archived {
             return "\(filteredRows.count)"
         }
-        // e.g. "0/49" when Personal is selected but NightMoose has the pile
+        // e.g. "0/49" when Personal is selected but Grok has the pile
         return "\(filteredRows.count)/\(totalPoolCount)"
     }
 
@@ -822,7 +822,7 @@ struct MacCommandCenter: View {
             await listVM.load(appState: appState)
             await botsVM.load(appState: appState, quiet: true)
             // Prefer all chips on when the restored filter would show an empty list
-            // while data exists (e.g. only Personal on, all chats are NightMoose).
+            // while data exists (e.g. only Personal on, all chats are Grok).
             if !appState.showsAllProfiles,
                !appState.sessions.isEmpty,
                appState.sessions.filter({ appState.sessionMatchesSelectedProfile($0) }).isEmpty

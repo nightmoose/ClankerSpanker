@@ -18,21 +18,21 @@ describe("inferProjectId (RFC-032)", () => {
     P("projects", "/Users/me/Projects"),
     P("cs", "/Users/me/Projects/GrokDispatch"),
     P("arcade", "/Users/me/Projects/ArcadeBox"),
-    P("merc", "/Users/me/mercenary", "/Users/me/mercenary-ios"),
+    P("merc", "/Users/me/example-app", "/Users/me/example-ios"),
   ];
 
   it("picks the longest matching project path", () => {
     expect(inferProjectId(projects, "/Users/me/Projects/GrokDispatch/host")).toBe("cs");
     expect(inferProjectId(projects, "/Users/me/Projects/Other")).toBe("projects");
-    expect(inferProjectId(projects, "/Users/me/mercenary-ios")).toBe("merc");
+    expect(inferProjectId(projects, "/Users/me/example-ios")).toBe("merc");
   });
 
   it("does not confuse sibling prefixes", () => {
-    expect(inferProjectId([P("merc", "/Users/me/mercenary")], "/Users/me/mercenary-ios")).toBeUndefined();
+    expect(inferProjectId([P("merc", "/Users/me/example-app")], "/Users/me/example-ios")).toBeUndefined();
   });
 
-  it("is case-insensitive (Mercenary-ios vs mercenary-ios)", () => {
-    expect(inferProjectId(projects, "/Users/me/Mercenary-ios")).toBe("merc");
+  it("is case-insensitive (Example-ios vs example-ios)", () => {
+    expect(inferProjectId(projects, "/Users/me/Example-ios")).toBe("merc");
   });
 
   it("refuses to guess when two projects claim the same folder", () => {
@@ -104,6 +104,6 @@ describe("typed ~ folders (RFC-036)", () => {
   it("refuses / with a message that names no one's projects", () => {
     const config = { projects: [], allowCustomPaths: true } as unknown as HostConfigFile;
     expect(() => resolveProjectPath(config, undefined, "/")).toThrow(/real folder/);
-    expect(() => resolveProjectPath(config, undefined, "/")).not.toThrow(/Mercenary/);
+    expect(() => resolveProjectPath(config, undefined, "/")).not.toThrow(/ExampleApp/);
   });
 });

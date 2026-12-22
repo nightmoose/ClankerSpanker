@@ -165,8 +165,8 @@ describe("profile npm auth", () => {
     try {
       const env = profileProcessEnv(
         {
-          id: "nightmoose",
-          name: "NightMoose",
+          id: "grok",
+          name: "Grok",
           backend: "grok",
           color: "#73B8FF",
           env: { NPM_TOKEN: "npm_test_token" },
@@ -176,7 +176,7 @@ describe("profile npm auth", () => {
       expect(env.NPM_TOKEN).toBe("npm_test_token");
       expect(env.NODE_AUTH_TOKEN).toBe("npm_test_token");
       const rc = env.NPM_CONFIG_USERCONFIG!;
-      expect(rc).toBe(join(dataDir, "npm", "nightmoose.npmrc"));
+      expect(rc).toBe(join(dataDir, "npm", "grok.npmrc"));
       expect(readFileSync(rc, "utf8")).toContain("npm_test_token");
     } finally {
       rmSync(dataDir, { recursive: true, force: true });
@@ -204,9 +204,9 @@ describe("profile grokHome isolation", () => {
       name: "Grok",
       backend: "grok",
       color: "#73B8FF",
-      grokHome: "/tmp/nightmoose-grok",
+      grokHome: "/tmp/grok-grok",
     });
-    expect(env.GROK_HOME).toBe("/tmp/nightmoose-grok");
+    expect(env.GROK_HOME).toBe("/tmp/grok-grok");
   });
 
   it("profileProcessEnv leaves GROK_HOME untouched when profile.grokHome is unset", () => {
@@ -232,14 +232,14 @@ describe("profile grokHome isolation", () => {
     try {
       const env = profileProcessEnv(
         {
-          id: "nightmoose",
-          name: "NightMoose",
+          id: "grok",
+          name: "Grok",
           backend: "grok",
           color: "#73B8FF",
         },
         { dataDir },
       );
-      expect(env.GROK_HOME).toBe(join(dataDir, "grok-homes", "nightmoose"));
+      expect(env.GROK_HOME).toBe(join(dataDir, "grok-homes", "grok"));
       expect(env.GROK_CLAUDE_MCPS_ENABLED).toBe("false");
     } finally {
       if (prev !== undefined) process.env.GROK_HOME = prev;
@@ -324,15 +324,15 @@ describe("grokAgentModelArgs", () => {
 
 describe("wrapWithProfileSystemPrompt", () => {
   it("prepends the persona on a fresh session only", () => {
-    const out = wrapWithProfileSystemPrompt("do the thing", "You are NightMoose.", { fresh: true });
+    const out = wrapWithProfileSystemPrompt("do the thing", "You are Grok.", { fresh: true });
     expect(out).toContain("[Profile instructions]");
-    expect(out).toContain("You are NightMoose.");
+    expect(out).toContain("You are Grok.");
     expect(out).toContain("do the thing");
   });
 
   it("does not restate the persona on resume or follow-up", () => {
     expect(
-      wrapWithProfileSystemPrompt("follow up", "You are NightMoose.", { fresh: false }),
+      wrapWithProfileSystemPrompt("follow up", "You are Grok.", { fresh: false }),
     ).toBe("follow up");
   });
 

@@ -25,8 +25,8 @@ function writeAuth(dir: string, entry: Record<string, unknown>): string {
 
 describe("grokAuthJsonPathsForProfile", () => {
   it("prefers isolated grok-homes then ~/.grok", () => {
-    const paths = grokAuthJsonPathsForProfile({ id: "nightmoose" }, "/data");
-    expect(paths[0]).toBe(join("/data", "grok-homes", "nightmoose", "auth.json"));
+    const paths = grokAuthJsonPathsForProfile({ id: "grok" }, "/data");
+    expect(paths[0]).toBe(join("/data", "grok-homes", "grok", "auth.json"));
     expect(paths).toContain(join(homedir(), ".grok", "auth.json"));
   });
 });

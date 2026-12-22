@@ -20,7 +20,7 @@ function testConfig(dataDir: string): HostConfigFile {
     grokBinary: "/bin/echo",
     projects: [],
     allowCustomPaths: true,
-    profiles: [{ id: "fullscore", name: "FullScore", backend: "claude", color: "#F97316" }],
+    profiles: [{ id: "work", name: "Work", backend: "claude", color: "#F97316" }],
     autoApproveKinds: ["read", "search", "think", "fetch"],
     notifyDesktop: false,
     dataDir,
@@ -36,8 +36,8 @@ function claudeSession(cwd: string, id = "sess-claude"): DispatchSession {
     prompt: "fix it",
     cwd,
     model: "claude",
-    profileId: "fullscore",
-    profileName: "FullScore",
+    profileId: "work",
+    profileName: "Work",
     planMode: false,
     subagents: false,
     worktree: false,
@@ -66,9 +66,9 @@ function parkedWrite(sessionId: string): PendingApproval {
 }
 
 describe("isSafeBashCommand", () => {
-  it("allows read-only git and listing, rejects mutating or compound commands", () => {
-    expect(isSafeBashCommand("git status")).toBe(true);
-    expect(isSafeBashCommand("git diff")).toBe(true);
+  it("allows pwd and listing, rejects git, mutating, or compound commands", () => {
+    expect(isSafeBashCommand("git status")).toBe(false);
+    expect(isSafeBashCommand("git diff")).toBe(false);
     expect(isSafeBashCommand("ls -la")).toBe(true);
     expect(isSafeBashCommand("git commit -am wip")).toBe(false);
     expect(isSafeBashCommand("git status && rm -rf /")).toBe(false);
@@ -88,9 +88,9 @@ describe("composeGrokOpeningPrompt", () => {
   it("injects profile.systemPrompt once on a fresh session", () => {
     const text = composeGrokOpeningPrompt({
       prompt: "ship rfc-006",
-      systemPrompt: "You are NightMoose.",
+      systemPrompt: "You are Grok.",
     });
-    expect(text).toMatch(/^\[Profile instructions\]\nYou are NightMoose\.\n\nship rfc-006$/);
+    expect(text).toMatch(/^\[Profile instructions\]\nYou are Grok\.\n\nship rfc-006$/);
   });
 
   it("keeps plan-mode and extra-dirs notes under the persona", () => {
@@ -161,8 +161,8 @@ describe("SessionManager approvals", () => {
     const cfg = testConfig(dataDir);
     cfg.profiles = [
       {
-        id: "fullscore",
-        name: "FullScore",
+        id: "work",
+        name: "Work",
         backend: "claude",
         color: "#F97316",
         toolAllowlist: ["Read", "Grep"],
@@ -286,7 +286,7 @@ describe("SessionManager approvals", () => {
       sessionId: session.id,
       toolName: "Bash",
       title: "Bash: git status",
-      toolInput: { command: "git status" },
+      toolInput: { command: "ls -la" },
     });
     expect(approval.status).toBe("approved");
     expect(manager.get(session.id)?.status).toBe("running");

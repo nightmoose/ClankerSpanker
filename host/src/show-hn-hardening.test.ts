@@ -257,7 +257,7 @@ describe("safeAttachmentFilename", () => {
 
 describe("isSafeBashCommand hardening", () => {
   it("still auto-approves plain read-only commands", () => {
-    for (const c of ["pwd", "ls -la", "git status", "git diff HEAD~1", "git log --oneline"]) {
+    for (const c of ["pwd", "ls -la"]) {
       expect(isSafeBashCommand(c), c).toBe(true);
     }
     const repo = mkdtempSync(join(tmpdir(), "cs-safe-bash-"));

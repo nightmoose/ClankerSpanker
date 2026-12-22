@@ -1,65 +1,62 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { HostConfigFile, ProjectInfo } from "../types.js";
 import { isUsableCwd, normalizeProject, saveConfig } from "../config.js";
 import { expandHome } from "../project-resolve.js";
 import type { BotStore } from "./store.js";
 
-export const HUNTER_BOT_ID = "contractgate-hunter";
-/** Display/owner chip — hunter runs show under NightMoose, not a separate profile. */
-export const OWNER_PROFILE_ID = "nightmoose";
-/** Legacy chip we used to seed; hidden and no longer required. */
-export const BOT_PROFILE_ID = "nightmoose-bot";
+export const HUNTER_BOT_ID = "repo-triage";
+/** Default owner profile id for the example bot. */
+export const OWNER_PROFILE_ID = "personal";
+/** Legacy bot-only profile chip id; hidden and no longer required. */
+export const BOT_PROFILE_ID = "bot";
 
-const HUNTER_JOB = `You are DataContractGate Hunter, an autonomous researcher for DataContractGate — a lightweight enforcement gate for data contracts (especially Kafka / Schema Registry / streaming pipelines).
+const EXAMPLE_BOT_JOB = `You are Repo Triage, an autonomous scheduled assistant for this workspace.
 
 Each run:
-1. Search (web_search) then open pages (web_fetch). Pain to look for: poison events, producer-consumer disagreement, schema evolution breakage, "a schema is not a contract", shift-left data quality in streaming, Schema Registry as a false sense of safety.
-2. If search is thin, still web_fetch known public writing — Confluent Schema Registry posts, Conduktor "a schema is not a contract", Adam Bellemare on streaming data products/contracts, Chad Sanderson on data contracts, Kai Wähner on Kafka + data quality. Do not stop at the search snippet.
-3. Write a dated brief (today's UTC date) under .bot-outbox/ naming people, what they wrote, and why they might care. Empty search ≠ empty market.
-4. For the strongest 1–3 leads, call propose_outbound with a short, peer-to-peer draft in the owner's voice. Reference one specific thing they wrote. No hype. Private 1:1. Offer a 15-minute screen-share or a private look at the gate. Single clear ask.
-5. Do not mention competitors as dumpster fires. Do not claim we emailed or posted anything. You cannot send.
+1. Inspect recent changes, TODO/FIXME comments, and documentation drift inside the workspace (read_file, grep, list_dir).
+2. Write a concise dated triage brief (today's UTC date) under .bot-outbox/ summarizing actionable items and suggested next steps.
+3. For any external follow-up that would leave the machine, call propose_outbound to save a draft for human review. You cannot send anything directly.
 
-Never use shell. File writes stay in .bot-outbox/. Do not conclude there is no market because a search tool returned nothing.`;
+Never use shell. File writes stay in .bot-outbox/.`;
 
 export interface SeedHunterOptions {
-  /** Checkout to bind. Defaults to ~/contractgate. */
-  contractgateDir?: string;
-  /** Where project adds are written. Tests pass a scratch file. */
+  /** Optional workspace checkout directory to bind the example bot to. */
+  workspaceDir?: string;
+  /** Where project updates are written. Tests pass a scratch file. */
   configPath?: string;
 }
 
 /**
- * Idempotent: bind the hunter to the project that actually covers
- * ~/contractgate, or create that project when the checkout is on this
- * machine and nothing covers it. A host with no checkout and no such
- * project does not keep a hunter pinned to a missing id — Run now on
- * that copy is a 400 (`Unknown projectId`). Disabled, owned by
- * NightMoose. Does not add an extra profile chip.
+ * Idempotent: bind the disabled example bot ("Repo Triage") to the requested
+ * workspace directory (or the first usable configured project) when present.
+ * Never creates a bot pinned to a missing project id, and never adds an extra
+ * profile chip.
  */
 export function seedHunter(
   config: HostConfigFile,
   store: BotStore,
   opts?: SeedHunterOptions,
 ): void {
-  const dir = opts?.contractgateDir ?? join(homedir(), "contractgate");
   hideLegacyBotChip(config, opts?.configPath);
-  const projectId = ensureContractgateProject(config, dir, opts?.configPath);
+  const project = resolveExampleProject(config, opts?.workspaceDir, opts?.configPath);
   const ownerId = ownerProfileId(config);
-  if (projectId) ensureHunterBot(store, ownerId, projectId);
-  else dropUnboundHunter(store);
-  ensureOutboxGitignore(dir);
+  if (project) {
+    ensureExampleBot(store, ownerId, project.id);
+    if (project.dir) ensureOutboxGitignore(project.dir);
+  } else {
+    dropUnboundExampleBot(store);
+  }
 }
 
 function ownerProfileId(config: HostConfigFile): string {
   if (config.profiles.some((p) => p.id === OWNER_PROFILE_ID)) return OWNER_PROFILE_ID;
-  const grok = config.profiles.find((p) => p.backend === "grok" && p.id !== BOT_PROFILE_ID);
-  if (grok) return grok.id;
+  const first = config.profiles.find((p) => p.id !== BOT_PROFILE_ID && p.backend !== "bot");
+  if (first) return first.id;
   return config.profiles[0]?.id ?? OWNER_PROFILE_ID;
 }
 
-/** Drop the leftover "NightMoose Bot" chip — hunter sessions belong on NightMoose. */
+/** Drop leftover bot-only profile chips — bot sessions belong on a regular profile. */
 function hideLegacyBotChip(config: HostConfigFile, configPath?: string): void {
   const next = config.profiles.filter((p) => p.id !== BOT_PROFILE_ID && p.backend !== "bot");
   if (next.length === config.profiles.length) return;
@@ -78,45 +75,56 @@ function coversDir(project: Pick<ProjectInfo, "path" | "paths">, dir: string): b
   return projectDirs(project).some((p) => p === wanted);
 }
 
-/**
- * Id of the project Run now can dispatch into, or null when this host
- * has neither a usable `contractgate` project nor the checkout on disk.
- */
-function ensureContractgateProject(
+function resolveExampleProject(
   config: HostConfigFile,
-  dir: string,
+  explicitDir: string | undefined,
   configPath?: string,
-): string | null {
-  const usable = existsSync(dir) && isUsableCwd(dir);
-  const byPath = config.projects.find((p) => coversDir(p, dir));
-  if (byPath && usable) return byPath.id;
+): { id: string; dir: string } | null {
+  if (explicitDir) {
+    const dir = resolve(expandHome(explicitDir));
+    const usable = existsSync(dir) && isUsableCwd(dir);
+    const byPath = config.projects.find((p) => coversDir(p, dir));
+    if (byPath && usable) return { id: byPath.id, dir };
 
-  const byId = config.projects.find((p) => p.id === "contractgate");
-  if (byId) {
-    if (projectDirs(byId).some((p) => isUsableCwd(p))) return byId.id;
-    if (usable) {
-      const idx = config.projects.findIndex((p) => p.id === "contractgate");
-      config.projects[idx] = normalizeProject({ ...byId, name: byId.name || "DataContractGate", path: dir, paths: [dir] });
-      saveConfig(config, configPath);
-      return byId.id;
+    const byId = config.projects.find((p) => p.id === "example-workspace");
+    if (byId) {
+      const existingUsable = projectDirs(byId).find((p) => isUsableCwd(p));
+      if (existingUsable) return { id: byId.id, dir: existingUsable };
+      if (usable) {
+        const idx = config.projects.findIndex((p) => p.id === "example-workspace");
+        config.projects[idx] = normalizeProject({
+          ...byId,
+          name: byId.name || "Example Workspace",
+          path: dir,
+          paths: [dir],
+        });
+        saveConfig(config, configPath);
+        return { id: byId.id, dir };
+      }
+      return null;
     }
-    return null;
+
+    if (!usable) return null;
+    config.projects.push(
+      normalizeProject({
+        id: "example-workspace",
+        name: "Example Workspace",
+        path: dir,
+        color: "#73B8FF",
+      }),
+    );
+    saveConfig(config, configPath);
+    return { id: "example-workspace", dir };
   }
 
-  if (!usable) return null;
-  config.projects.push(
-    normalizeProject({
-      id: "contractgate",
-      name: "DataContractGate",
-      path: dir,
-      color: "#73B8FF",
-    }),
-  );
-  saveConfig(config, configPath);
-  return "contractgate";
+  for (const project of config.projects) {
+    const dir = projectDirs(project).find((p) => existsSync(p) && isUsableCwd(p));
+    if (dir) return { id: project.id, dir };
+  }
+  return null;
 }
 
-function ensureHunterBot(store: BotStore, profileId: string, projectId: string): void {
+function ensureExampleBot(store: BotStore, profileId: string, projectId: string): void {
   const existing = store.get(HUNTER_BOT_ID);
   if (existing) {
     const patch: { profileId?: string; job?: string; projectId?: string } = {};
@@ -124,29 +132,26 @@ function ensureHunterBot(store: BotStore, profileId: string, projectId: string):
       patch.profileId = profileId;
     }
     if (existing.projectId !== projectId) patch.projectId = projectId;
-    if (!existing.job.includes("Do not conclude there is no market")) {
-      patch.job = HUNTER_JOB;
-    }
     if (Object.keys(patch).length) store.update(HUNTER_BOT_ID, patch);
     return;
   }
   store.create({
     id: HUNTER_BOT_ID,
-    name: "DataContractGate Hunter",
+    name: "Repo Triage",
     enabled: false,
     profileId,
     projectId,
-    job: HUNTER_JOB,
+    job: EXAMPLE_BOT_JOB,
     interval: "6h",
     tools: [],
     maxTurnsPerRun: 20,
   });
 }
 
-/** Seeded hunter whose project id is not on this host. Leaves any other bot alone. */
-function dropUnboundHunter(store: BotStore): void {
+/** Remove an unbound seeded example bot whose project no longer exists. Leaves user bots alone. */
+function dropUnboundExampleBot(store: BotStore): void {
   const existing = store.get(HUNTER_BOT_ID);
-  if (!existing || existing.projectId !== "contractgate") return;
+  if (!existing || existing.projectId !== "example-workspace") return;
   store.delete(HUNTER_BOT_ID);
 }
 
@@ -165,5 +170,5 @@ function ensureOutboxGitignore(repo: string): void {
     return;
   }
   const suffix = text.endsWith("\n") ? "" : "\n";
-  writeFileSync(gi, `${text}${suffix}\n# ClankerSpanker hunter outbox (drafts, never sent)\n.bot-outbox/\n`, "utf8");
+  writeFileSync(gi, `${text}${suffix}\n# ClankerSpanker bot outbox (drafts, never sent)\n.bot-outbox/\n`, "utf8");
 }

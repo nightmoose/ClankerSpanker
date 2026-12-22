@@ -1,9 +1,9 @@
-# RFC-012 — Stop the NightMoose login modal on every message
+# RFC-012 — Stop the Grok login modal on every message
 
 **Status:** Shipped
 **Date:** 2026-09-02
 **Branch:** nightly-maintenance-2026-09-02-rfc011-apns
-**Severity:** P0 — Mac/iPhone pop a blocking “NightMoose needs to sign in”
+**Severity:** P0 — Mac/iPhone pop a blocking “Grok needs to sign in”
 alert on every follow-up. The profile is fine; a **Vercel MCP** connector
 returned `AuthRequired`.
 
@@ -33,7 +33,7 @@ which **clears** `suppressLoginModal`, so Cancel never sticks. “Open login
 on this Mac” starts `grok login --oauth` — the wrong OAuth dance — and
 the next turn dies the same MCP way.
 
-NightMoose `mcpServers` in host config can be empty; Grok still loads
+Grok `mcpServers` in host config can be empty; Grok still loads
 connectors from `~/.grok`.
 
 ## Non-goals
@@ -53,7 +53,7 @@ connectors from `~/.grok`.
    profile re-login.
 3. **`mapAgentExitError`** — MCP AuthRequired becomes a plain error:
    “MCP connector needs Sign in (mcp.vercel.com)… This is not a
-   NightMoose / Grok login.”
+   Grok login.”
 4. **iOS/Mac** — do not auto-present the Sign in alert. Banner only;
    the alert opens if the user taps Sign in. Do not re-enable the
    auto-alert when status goes `running`.
@@ -76,5 +76,5 @@ connectors from `~/.grok`.
 ## Follow-ups
 
 - Banner CTA that opens Host Profiles MCP Sign in for that server.
-- Isolate Grok MCP per profile (RFC-006 grokHome) so NightMoose does
+- Isolate Grok MCP per profile (RFC-006 grokHome) so Grok does
   not inherit `~/.grok` Vercel connectors.

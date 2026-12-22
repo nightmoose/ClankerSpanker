@@ -40,7 +40,7 @@ Each of those already had one meaning in a merged commit and in the code. The de
 | 009 | [Remote MCP OAuth (PKCE)](009-mcp-oauth.md) | Shipped |
 | 010 | [iOS app icon badge](010-ios-app-icon-badge.md) | Shipped |
 | 011 | [Push to a phone that is not running](011-apns.md) | Shipped |
-| 012 | [Stop NightMoose login modal on MCP AuthRequired](012-login-modal-mcp-false-positive.md) | Shipped |
+| 012 | [Stop Grok login modal on MCP AuthRequired](012-login-modal-mcp-false-positive.md) | Shipped |
 | 013 | [Profile MCP catalog](013-profile-mcp-catalog.md) | Shipped |
 | 014 | [Close as done sticks; hide Grok helper sessions](014-close-done-hide-helpers.md) | Shipped |
 | 015 | [Detach the Mac app from the host process](015-host-detach.md) | Shipped |

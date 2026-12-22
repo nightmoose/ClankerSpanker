@@ -14,8 +14,8 @@ import {
 import type { AgentProfile } from "./types.js";
 
 const grokProfile = (over: Partial<AgentProfile> = {}): AgentProfile => ({
-  id: "nightmoose",
-  name: "NightMoose",
+  id: "grok",
+  name: "Grok",
   backend: "grok",
   color: "#73B8FF",
   ...over,
@@ -34,8 +34,8 @@ afterEach(() => {
 
 describe("isolated Grok home", () => {
   it("nests under dataDir/grok-homes/{profileId}", () => {
-    expect(isolatedGrokHomePath("/tmp/data", "nightmoose")).toBe(
-      join("/tmp/data", "grok-homes", "nightmoose"),
+    expect(isolatedGrokHomePath("/tmp/data", "grok")).toBe(
+      join("/tmp/data", "grok-homes", "grok"),
     );
   });
 
@@ -65,7 +65,7 @@ describe("isolated Grok home", () => {
 
   it("resolveGrokHomeForProfile uses dataDir when grokHome is unset", () => {
     expect(resolveGrokHomeForProfile(grokProfile(), "/data")).toBe(
-      join("/data", "grok-homes", "nightmoose"),
+      join("/data", "grok-homes", "grok"),
     );
     expect(resolveGrokHomeForProfile(grokProfile(), undefined)).toBeUndefined();
     expect(
@@ -78,7 +78,7 @@ describe("isolated Grok home", () => {
     mkdirSync(join(dataDir, "grok-homes"), { recursive: true });
     const env: NodeJS.ProcessEnv = {};
     applyGrokHomeToEnv(env, grokProfile(), dataDir);
-    const home = join(dataDir, "grok-homes", "nightmoose");
+    const home = join(dataDir, "grok-homes", "grok");
     expect(env.GROK_HOME).toBe(home);
     expect(env.GROK_CLAUDE_MCPS_ENABLED).toBe("false");
     expect(env.GROK_CURSOR_MCPS_ENABLED).toBe("false");

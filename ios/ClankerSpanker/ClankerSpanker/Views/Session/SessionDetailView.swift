@@ -510,7 +510,7 @@ struct SessionDetailView: View {
     }
 
     private func needsReLogin(_ detail: SessionDetail) -> Bool {
-        // Hunter HTTP 403 is a stale CLI access token, not "NightMoose ACP
+        // Hunter HTTP 403 is a stale CLI access token, not "Grok ACP
         // signed out". ACP can still be live (this chat). Don't nag Sign in.
         if detail.backend?.lowercased() == "bot" { return false }
 
@@ -571,7 +571,7 @@ struct SessionDetailView: View {
     }
 
     private func containsAuthMarker(_ e: String) -> Bool {
-        // MCP connector OAuth (Vercel …) is not NightMoose / Grok CLI login.
+        // MCP connector OAuth (Vercel …) is not Grok CLI login.
         if e.contains("oauth-protected-resource")
             || e.contains("resource_metadata")
             || (e.contains("authrequired") && (e.contains("mcp.") || e.contains("www_authenticate"))) {

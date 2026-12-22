@@ -12,7 +12,7 @@
 - Clicking the Prompt box often left focus in Task (clicks on the 8 pt
   padding went nowhere; the first click into an inactive window only
   activates it — standard macOS).
-- The composer always defaulted to the first project (Fullscore).
+- The composer always defaulted to the first project (Work).
 - "Add folders… / Pick cwd… / Extra folders…" overlap, and all three open
   **this Mac's** file picker (the first writes this Mac's config) even when
   the task runs on a remote host.

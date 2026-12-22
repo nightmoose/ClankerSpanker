@@ -3,7 +3,7 @@
 **Status:** Shipped
 **Date:** 2026-08-29
 **Branch:** nightly-maintenance-2026-08-29-rfc008-profile-mcp
-**Severity:** P1 — NightMoose / Personal / FullScore currently share or
+**Severity:** P1 — Grok / Personal / Work currently share or
 omit MCP connectors; Databricks vs Gmail vs QuickBooks must not leak
 across who is paying
 
@@ -22,8 +22,8 @@ Today:
   see whatever is in `CLAUDE_CONFIG_DIR` / project `.mcp.json`.
 - There is no `AgentProfile` field the profile editor can manage.
 
-Without a host-owned list, FullScore Gmail tools can appear on a
-NightMoose turn (or the reverse).
+Without a host-owned list, Work Gmail tools can appear on a
+Grok turn (or the reverse).
 
 ## Non-goals
 

@@ -24,9 +24,9 @@ export interface McpCatalogServer {
  * Gemini stays empty until Antigravity grows `--mcp-config`.
  */
 export const MCP_CATALOG_ASSIGNMENTS: Record<string, readonly string[]> = {
-  nightmoose: ["github", "vercel", "supabase", "notion", "fly"],
+  grok: ["github", "vercel", "supabase", "notion", "fly"],
   personal: ["github", "notion"],
-  fullscore: ["databricks", "azure-devops", "azure"],
+  work: ["databricks", "azure-devops", "azure"],
   gemini: [],
 };
 
@@ -47,7 +47,7 @@ export const MCP_CATALOG: readonly McpCatalogServer[] = [
     transport: "http",
     url: "https://mcp.vercel.com",
     auth: "OAuth",
-    notes: "Smolder, Drea, DataContractGate, Mercenary, Dirt Work, BlessingBox",
+    notes: "Deployments and preview URLs",
   },
   {
     id: "supabase",
@@ -55,7 +55,7 @@ export const MCP_CATALOG: readonly McpCatalogServer[] = [
     transport: "http",
     url: "https://mcp.supabase.com/mcp",
     auth: "OAuth",
-    notes: "BlessingBox, Smolder, Dirt Work, Mercenary",
+    notes: "Database and auth project management",
   },
   {
     id: "notion",
@@ -82,7 +82,7 @@ export const MCP_CATALOG: readonly McpCatalogServer[] = [
     args: ["-y", "databricks-mcp"],
     env: { DATABRICKS_TOKEN: "${DATABRICKS_TOKEN}" },
     auth: "PAT in profile env",
-    notes: "FullScore client data; put DATABRICKS_TOKEN in Environment",
+    notes: "Workspace data queries; put DATABRICKS_TOKEN in Environment",
   },
   {
     id: "azure-devops",

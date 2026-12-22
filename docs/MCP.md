@@ -7,10 +7,10 @@ this Mac in `/app/` → Profiles (loopback only). Public API lists **names
 only** — env, headers, and OAuth tokens never leave the machine.
 
 See RFC-008 (server list), RFC-009 (remote OAuth), RFC-013 (paste map),
-and RFC-020 (catalog chips + Grok spawn isolation). NightMoose gets
+and RFC-020 (catalog chips + Grok spawn isolation). Grok gets
 GitHub / Vercel / Fly / Supabase / Notion; Personal gets GitHub + Notion
-(separate Sign in); FullScore gets Databricks / Azure DevOps / Azure. No
-Gmail / M365 / QuickBooks on NightMoose.
+(separate Sign in); Work gets Databricks / Azure DevOps / Azure. No
+Gmail / M365 / QuickBooks on Grok.
 
 `/app/` → Profiles (this Mac) → **Apply catalog defaults** (or tap chips)
 → **Sign in** HTTP rows. `GET /mcp/catalog` is the same list.
@@ -18,8 +18,8 @@ Gmail / M365 / QuickBooks on NightMoose.
 Grok ACP no longer inherits Claude's Vercel plugin MCP. When `grokHome`
 is blank, spawn uses `{dataDir}/grok-homes/{profileId}` with an isolation
 `config.toml` and a symlink to this Mac's `~/.grok/auth.json`. Leave
-NightMoose's Grok home blank. Point a *second* Grok profile at its own
-dir and Sign in there — do not set NightMoose to `~/.grok` or the Claude
+Grok's Grok home blank. Point a *second* Grok profile at its own
+dir and Sign in there — do not set Grok to `~/.grok` or the Claude
 plugin comes back.
 
 ## JSON shape

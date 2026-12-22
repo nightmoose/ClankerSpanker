@@ -10,7 +10,7 @@ Install on a physical iPhone to test (push does not work in the simulator).
 ## Operator setup
 
 1. Apple Developer → Keys → Apple Push Notifications service (Key). One
-   key per team (`<TEAM_ID>`) covers every Nightmoose bundle. Save the
+   key per team (`<TEAM_ID>`) covers every your Apple Developer bundle. Save the
    `.p8` **out of git**.
 
 2. On the host machine:

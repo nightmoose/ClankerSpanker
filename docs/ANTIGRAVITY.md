@@ -29,8 +29,8 @@ Add a profile to `~/.grok-dispatch/config.json`:
 {
   "profiles": [
     {
-      "id": "nightmoose",
-      "name": "NightMoose",
+      "id": "grok",
+      "name": "Grok",
       "backend": "grok",
       "color": "#73B8FF",
       "model": "grok-build"

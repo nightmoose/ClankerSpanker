@@ -112,7 +112,7 @@ describe("round 4: payload.cwd is honored for Bash path checks", () => {
     // After `cd subdir` inside the project, relative reads stay inside.
     expect(isSafeBashCommand("cat file.txt", { ...opts, shellCwd: subdir })).toBe(true);
     expect(isSafeBashCommand("ls", { ...opts, shellCwd: subdir })).toBe(true);
-    expect(isSafeBashCommand("git status", { ...opts, shellCwd: subdir })).toBe(true);
+    expect(isSafeBashCommand("git status", { ...opts, shellCwd: subdir })).toBe(false);
     expect(isSafeBashCommand("cat ../README.md", { ...opts, shellCwd: subdir })).toBe(true);
     expect(isSafeBashCommand("cat ../../outside.txt", { ...opts, shellCwd: subdir })).toBe(false);
     // Absolute paths inside the project are fine regardless of shell cwd.

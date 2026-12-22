@@ -9,7 +9,7 @@
 
 ## Problem
 
-Grok assistant responses sometimes render as two adjacent NightMoose
+Grok assistant responses sometimes render as two adjacent Grok
 bubbles in the transcript. The second bubble is a truncated repeat of
 the first — starts mid-sentence ("new doc, and it is an **overview
 only**." instead of "There is one new doc, and…"), cuts off before the
